@@ -20,7 +20,8 @@ void CountJudgeMock::SetCompletedGrid(const BlockCell inputGrid[GRID_WIDTH][GRID
     }
 }
 
-void CountJudgeMock::EvaluateColumn(int tick) const {
+void CountJudgeMock::EvaluateColumn(int tick) 
+{
     int targetColumn = tick - 1;
     std::cout << "  [ティック " << tick << " ( " << tick << "列目 )]: ";
 

@@ -417,6 +417,251 @@ void GameScene::Draw()
     player.Draw(cameraX);
     bo.Draw();
 
+    // ======================================
+    // ティック判定色によるステージブロック
+    // ======================================
+
+    int judgedColorCount =
+        judgeSystem.GetLastJudgedColorCount();
+
+    bool hasRed = false;
+    bool hasBlue = false;
+    bool hasYellow = false;
+    bool hasPurple = false;
+    bool hasGreen = false;
+
+    for (int i = 0; i < judgedColorCount; i++)
+    {
+        FrameworkColor color =
+            judgeSystem.GetLastJudgedColor(i);
+
+        switch (color)
+        {
+        case FrameworkColor::Red:
+            hasRed = true;
+            break;
+
+        case FrameworkColor::Blue:
+            hasBlue = true;
+            break;
+
+        case FrameworkColor::Yellow:
+            hasYellow = true;
+            break;
+
+        case FrameworkColor::Purple:
+            hasPurple = true;
+            break;
+
+        default:
+            break;
+        }
+    }
+
+
+    // ======================================
+    // ブロックの設定
+    // ======================================
+
+    // 灰色ガイド
+    ColorF guideGray(
+        0.35f,
+        0.35f,
+        0.35f,
+        1.0f
+    );
+
+    // 枠線の太さ
+    const float guideFrame = 3.0f;
+
+    /* ======================================
+    // 灰色の足場1
+    // ======================================
+    {
+        const float platform1X = 74.0f;
+        const float platform1Y = 493.0f;
+        const float platform1Width = 788.0f;
+        const float platform1Height = 20.0f;
+
+        const float platformFrame = 5.0f;
+
+        // 足場本体
+        Graphics::DrawRect(
+            platform1X,
+            platform1Y,
+            platform1Width,
+            platform1Height,
+            Color::Gray
+        );
+    }
+    */
+
+    // ======================================
+    // 灰色の足場2
+    // ======================================
+    {
+        const float platform2X = 0.0f;
+        const float platform2Y = 346.7f;
+        const float platform2Width = 273.0f;
+        const float platform2Height = 66.0f;
+
+        const float platformFrame = 5.0f;
+
+        // 足場本体
+        Graphics::DrawRect(
+            platform2X,
+            platform2Y,
+            platform2Width,
+            platform2Height,
+            Color::Gray
+        );
+    }
+
+    // ======================================
+    // 黄ブロック
+    // ======================================
+    {
+        const float yellowX = 450.0f;
+        const float yellowY = 467.0f;
+        const float yellowWidth = 200.0f;
+        const float yellowHeight = 180.0f;
+
+        // 枠線
+        Graphics::DrawRect(
+            yellowX - guideFrame,
+            yellowY - guideFrame,
+            yellowWidth + guideFrame * 2.0f,
+            yellowHeight + guideFrame * 2.0f,
+            Color::Yellow
+        );
+
+        // 中身
+        Graphics::DrawRect(
+            yellowX,
+            yellowY,
+            yellowWidth,
+            yellowHeight,
+            hasYellow ? Color::Yellow : guideGray
+        );
+    }
+
+
+    // ======================================
+    // 赤ブロック1
+    // ======================================
+    {
+        const float red1X = 200.0f;
+        const float red1Y = 587.0f;
+        const float red1Width = 130.0f;
+        const float red1Height = 60.0f;
+
+        // 枠線
+        Graphics::DrawRect(
+            red1X - guideFrame,
+            red1Y - guideFrame,
+            red1Width + guideFrame * 2.0f,
+            red1Height + guideFrame * 2.0f,
+            Color::Red
+        );
+
+        // 中身
+        Graphics::DrawRect(
+            red1X,
+            red1Y,
+            red1Width,
+            red1Height,
+            hasRed ? Color::Red : guideGray
+        );
+    }
+
+
+    // ======================================
+    // 赤ブロック2
+    // ======================================
+    {
+        const float red2X = 550.0f;
+        const float red2Y = 537.0f;
+        const float red2Width = 210.0f;
+        const float red2Height = 110.0f;
+
+        // 枠線
+        Graphics::DrawRect(
+            red2X - guideFrame,
+            red2Y - guideFrame,
+            red2Width + guideFrame * 2.0f,
+            red2Height + guideFrame * 2.0f,
+            Color::Red
+        );
+
+        // 中身
+        Graphics::DrawRect(
+            red2X,
+            red2Y,
+            red2Width,
+            red2Height,
+            hasRed ? Color::Red : guideGray
+        );
+    }
+
+
+    // ======================================
+    // 青ブロック
+    // ======================================
+    {
+        const float blueX = 400.0f;
+        const float blueY = 537.0f;
+        const float blueWidth = 110.0f;
+        const float blueHeight = 110.0f;
+
+        // 枠線
+        Graphics::DrawRect(
+            blueX - guideFrame,
+            blueY - guideFrame,
+            blueWidth + guideFrame * 2.0f,
+            blueHeight + guideFrame * 2.0f,
+            Color::Blue
+        );
+
+        // 中身
+        Graphics::DrawRect(
+            blueX,
+            blueY,
+            blueWidth,
+            blueHeight,
+            hasBlue ? Color::Blue : guideGray
+        );
+    }
+
+
+    // ======================================
+    // 紫ブロック
+    // ======================================
+    {
+        const float purpleX = 275.0f;
+        const float purpleY = 350.0f;
+        const float purpleWidth = 140.0f;
+        const float purpleHeight = 60.0f;
+
+        // 枠線
+        Graphics::DrawRect(
+            purpleX - guideFrame,
+            purpleY - guideFrame,
+            purpleWidth + guideFrame * 2.0f,
+            purpleHeight + guideFrame * 2.0f,
+            Color::Purple
+        );
+
+        // 中身
+        Graphics::DrawRect(
+            purpleX,
+            purpleY,
+            purpleWidth,
+            purpleHeight,
+            hasPurple ? Color::Purple : guideGray
+        );
+    }
+
+
     // CSVブロックの選択中枠
     if (simulator.IsSourceFocused())
     {
