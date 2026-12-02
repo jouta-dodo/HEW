@@ -168,16 +168,41 @@ void GameScene::Init()
 {
     std::cout << " パズルゲーム本体初期化 \n";
 
+    // ステージの配置は、CSVがあれば読み込み、失敗時は既定配置を使用する。
+    bool layoutLoaded =
+        stageGrid.LoadLayoutCSV("assets\\stage_layout.csv");
+
+    if (!layoutLoaded)
+    {
+        layoutLoaded = stageGrid.LoadLayoutCSV(
+            "..\\..\\assets\\stage_layout.csv");
+    }
+
+    if (!layoutLoaded)
+    {
+        stageGrid.Initialize();
+    }
+
     texPlayer = Graphics::LoadTexture(L"assets\\ui.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
 
     player.Init(texPlayer);
+
+    const StageGrid::Rect playerCell = stageGrid.GetPlayer();
+    player.SetPos(
+        stageGrid.ToWorldX(playerCell.x),
+        stageGrid.ToWorldY(playerCell.y));
+
+    player.SetGrounded(true);
+
     bo.Init(texWhite);
     cameraX = 0.0f;
 
     saveData.Load();
+
     const StageSaveData& stageData =
         saveData.GetStageData(stageIndex);
+
     stageStarCollected = stageData.star1_action;
     clearStarCollected = stageData.star2_puzzle;
     tickStarCollected = stageData.star3_time;
@@ -320,60 +345,60 @@ void GameScene::Update()
         }
 
         // スター1の取得判定
-        if (!stageStarCollected &&
-            IsOverlapping(
-                player.GetX(),
-                player.GetY(),
-                player.GetWidth(),
-                player.GetHeight(),
-                PuzzleConstants::StageStarX,
-                PuzzleConstants::StageStarY,
-                PuzzleConstants::StageStarSize,
-                PuzzleConstants::StageStarSize))
         {
-            stageStarCollected = true;
-            SaveStageProgress();
-            std::cout << "\nスター1を獲得しました！\n";
+            const StageGrid::Rect starCell = stageGrid.GetStar();
+            const float starX = stageGrid.ToWorldX(starCell.x);
+            const float starY = stageGrid.ToWorldY(starCell.y);
+            const float starWidth = stageGrid.ToWorldSize(starCell.width);
+            const float starHeight = stageGrid.ToWorldSize(starCell.height);
+
+            if (!stageStarCollected &&
+                IsOverlapping(
+                    player.GetX(),
+                    player.GetY(),
+                    player.GetWidth(),
+                    player.GetHeight(),
+                    starX,
+                    starY,
+                    starWidth,
+                    starHeight))
+            {
+                stageStarCollected = true;
+                SaveStageProgress();
+                std::cout << "\nスター1を獲得しました！\n";
+            }
         }
 
         // ゴール判定
-        if (!resultShown &&
-            IsOverlapping(
-                player.GetX(),
-                player.GetY(),
-                player.GetWidth(),
-                player.GetHeight(),
-                PuzzleConstants::GoalX,
-                PuzzleConstants::GoalY,
-                PuzzleConstants::GoalWidth,
-                PuzzleConstants::GoalHeight))
         {
-            clearStarCollected = true;
+            const StageGrid::Rect goalCell = stageGrid.GetGoal();
+            const float goalX = stageGrid.ToWorldX(goalCell.x);
+            const float goalY = stageGrid.ToWorldY(goalCell.y);
+            const float goalWidth = stageGrid.ToWorldSize(goalCell.width);
+            const float goalHeight = stageGrid.ToWorldSize(goalCell.height);
 
-            // 5ティックループ以内のゴールスター
-            if (tickManager.GetTickLoopCount() <= 5)
+            if (!resultShown &&
+                IsOverlapping(
+                    player.GetX(),
+                    player.GetY(),
+                    player.GetWidth(),
+                    player.GetHeight(),
+                    goalX,
+                    goalY,
+                    goalWidth,
+                    goalHeight))
             {
-                tickStarCollected = true;
+                clearStarCollected = true;
+
+                if (tickManager.GetTickLoopCount() <= 5)
+                {
+                    tickStarCollected = true;
+                }
+
+                SaveStageProgress();
+                resultShown = true;
             }
-
-            SaveStageProgress();
-
-            resultShown = true;
-
-            const int collectedCount =
-                (stageStarCollected ? 1 : 0) +
-                (clearStarCollected ? 1 : 0) +
-                (tickStarCollected ? 1 : 0);
-
-            std::cout << "\n ステージクリア \n";
-            std::cout << "経過ティックループ: "
-                      << tickManager.GetTickLoopCount()
-                      << "\n";
-            std::cout << "獲得スター: "
-                      << collectedCount
-                      << " / 3\n";
         }
-
     }
 }
 
@@ -397,12 +422,14 @@ void GameScene::Draw()
 {
     DrawStarCount();
 
+    const StageGrid::Rect goalCell = stageGrid.GetGoal();
+
     // ゴールオブジェクト
     Graphics::DrawImage(
-        PuzzleConstants::GoalX - cameraX,
-        PuzzleConstants::GoalY,
-        PuzzleConstants::GoalWidth,
-        PuzzleConstants::GoalHeight,
+        stageGrid.ToWorldX(goalCell.x) - cameraX,
+        stageGrid.ToWorldY(goalCell.y),
+        stageGrid.ToWorldSize(goalCell.width),
+        stageGrid.ToWorldSize(goalCell.height),
         texWhite,
         Color::Green);
 
@@ -497,170 +524,21 @@ void GameScene::Draw()
     */
 
     // ======================================
-    // 灰色の足場2
+    // StageGrid管理の足場
     // ======================================
+    const std::vector<StageGrid::Rect>& groundPlatforms =
+        stageGrid.GetGroundPlatforms();
+
+    for (size_t i = 0; i < groundPlatforms.size(); ++i)
     {
-        const float platform2X = 0.0f;
-        const float platform2Y = 346.7f;
-        const float platform2Width = 273.0f;
-        const float platform2Height = 66.0f;
-
-        const float platformFrame = 5.0f;
-
-        // 足場本体
+        const StageGrid::Rect& platform = groundPlatforms[i];
         Graphics::DrawRect(
-            platform2X,
-            platform2Y,
-            platform2Width,
-            platform2Height,
-            Color::Gray
-        );
+            stageGrid.ToWorldX(platform.x) - cameraX,
+            stageGrid.ToWorldY(platform.y),
+            stageGrid.ToWorldSize(platform.width),
+            stageGrid.ToWorldSize(platform.height),
+            Color::Gray);
     }
-
-    // ======================================
-    // 黄ブロック
-    // ======================================
-    {
-        const float yellowX = 450.0f;
-        const float yellowY = 467.0f;
-        const float yellowWidth = 200.0f;
-        const float yellowHeight = 180.0f;
-
-        // 枠線
-        Graphics::DrawRect(
-            yellowX - guideFrame,
-            yellowY - guideFrame,
-            yellowWidth + guideFrame * 2.0f,
-            yellowHeight + guideFrame * 2.0f,
-            Color::Yellow
-        );
-
-        // 中身
-        Graphics::DrawRect(
-            yellowX,
-            yellowY,
-            yellowWidth,
-            yellowHeight,
-            hasYellow ? Color::Yellow : guideGray
-        );
-    }
-
-
-    // ======================================
-    // 赤ブロック1
-    // ======================================
-    {
-        const float red1X = 200.0f;
-        const float red1Y = 587.0f;
-        const float red1Width = 130.0f;
-        const float red1Height = 60.0f;
-
-        // 枠線
-        Graphics::DrawRect(
-            red1X - guideFrame,
-            red1Y - guideFrame,
-            red1Width + guideFrame * 2.0f,
-            red1Height + guideFrame * 2.0f,
-            Color::Red
-        );
-
-        // 中身
-        Graphics::DrawRect(
-            red1X,
-            red1Y,
-            red1Width,
-            red1Height,
-            hasRed ? Color::Red : guideGray
-        );
-    }
-
-
-    // ======================================
-    // 赤ブロック2
-    // ======================================
-    {
-        const float red2X = 550.0f;
-        const float red2Y = 537.0f;
-        const float red2Width = 210.0f;
-        const float red2Height = 110.0f;
-
-        // 枠線
-        Graphics::DrawRect(
-            red2X - guideFrame,
-            red2Y - guideFrame,
-            red2Width + guideFrame * 2.0f,
-            red2Height + guideFrame * 2.0f,
-            Color::Red
-        );
-
-        // 中身
-        Graphics::DrawRect(
-            red2X,
-            red2Y,
-            red2Width,
-            red2Height,
-            hasRed ? Color::Red : guideGray
-        );
-    }
-
-
-    // ======================================
-    // 青ブロック
-    // ======================================
-    {
-        const float blueX = 400.0f;
-        const float blueY = 537.0f;
-        const float blueWidth = 110.0f;
-        const float blueHeight = 110.0f;
-
-        // 枠線
-        Graphics::DrawRect(
-            blueX - guideFrame,
-            blueY - guideFrame,
-            blueWidth + guideFrame * 2.0f,
-            blueHeight + guideFrame * 2.0f,
-            Color::Blue
-        );
-
-        // 中身
-        Graphics::DrawRect(
-            blueX,
-            blueY,
-            blueWidth,
-            blueHeight,
-            hasBlue ? Color::Blue : guideGray
-        );
-    }
-
-
-    // ======================================
-    // 紫ブロック
-    // ======================================
-    {
-        const float purpleX = 275.0f;
-        const float purpleY = 350.0f;
-        const float purpleWidth = 140.0f;
-        const float purpleHeight = 60.0f;
-
-        // 枠線
-        Graphics::DrawRect(
-            purpleX - guideFrame,
-            purpleY - guideFrame,
-            purpleWidth + guideFrame * 2.0f,
-            purpleHeight + guideFrame * 2.0f,
-            Color::Purple
-        );
-
-        // 中身
-        Graphics::DrawRect(
-            purpleX,
-            purpleY,
-            purpleWidth,
-            purpleHeight,
-            hasPurple ? Color::Purple : guideGray
-        );
-    }
-
 
     // CSVブロックの選択中枠
     if (simulator.IsSourceFocused())
@@ -709,11 +587,13 @@ void GameScene::Draw()
     // スター1の描画
     if (!stageStarCollected)
     {
+        const StageGrid::Rect starCell = stageGrid.GetStar();
+
         Graphics::DrawImage(
-            PuzzleConstants::StageStarX - cameraX,
-            PuzzleConstants::StageStarY,
-            PuzzleConstants::StageStarSize,
-            PuzzleConstants::StageStarSize,
+            stageGrid.ToWorldX(starCell.x) - cameraX,
+            stageGrid.ToWorldY(starCell.y),
+            stageGrid.ToWorldSize(starCell.width),
+            stageGrid.ToWorldSize(starCell.height),
             texWhite,
             Color::Yellow);
     }
@@ -1085,6 +965,59 @@ void GameScene::Draw()
     if (resultShown)
     {
         DrawResultOverlay();
+    }
+
+    // 色付きオブジェクトはステージグリッドの配置情報から描画する。
+    const std::vector<StageGrid::ColoredObject>& coloredObjects =
+        stageGrid.GetColoredObjects();
+
+    for (size_t i = 0; i < coloredObjects.size(); ++i)
+    {
+        const StageGrid::Rect& object = coloredObjects[i].bounds;
+
+        ColorF borderColor = Color::White;
+        ColorF inactiveColor = guideGray;
+        bool isActive = false;
+
+        if (i == 0)
+        {
+            borderColor = Color::Yellow;
+            isActive = hasYellow;
+        }
+        else if (i == 1 || i == 2)
+        {
+            borderColor = Color::Red;
+            isActive = hasRed;
+        }
+        else if (i == 3)
+        {
+            borderColor = Color::Blue;
+            isActive = hasBlue;
+        }
+        else if (i == 4)
+        {
+            borderColor = Color::Purple;
+            isActive = hasPurple;
+        }
+
+        const float x = stageGrid.ToWorldX(object.x);
+        const float y = stageGrid.ToWorldY(object.y);
+        const float width = stageGrid.ToWorldSize(object.width);
+        const float height = stageGrid.ToWorldSize(object.height);
+
+        Graphics::DrawRect(
+            x - cameraX,
+            y,
+            width,
+            height,
+            borderColor);
+
+        Graphics::DrawRect(
+            x + guideFrame - cameraX,
+            y + guideFrame,
+            width - guideFrame * 2.0f,
+            height - guideFrame * 2.0f,
+            isActive ? borderColor : inactiveColor);
     }
 }
 

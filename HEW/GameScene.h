@@ -11,6 +11,7 @@
 #include "Input.h"
 #include "TickManager.h"
 #include "SaveData.h"
+#include "StageGrid.h"
 
 class GameScene : public IScene
 {
@@ -40,6 +41,10 @@ private:
     float cameraX = 0.0f;
     int stageIndex = 0;
     SaveData saveData;
+
+    // 地面・ゴール・プレイヤー・スター・色付きオブジェクトを管理するステージグリッド。
+    // PlacementSimulatorのパズルグリッドとは別に管理する。
+    StageGrid stageGrid;
 
     bool IsOverlapping(
         float x1,

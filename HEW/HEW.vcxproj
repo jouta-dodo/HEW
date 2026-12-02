@@ -157,6 +157,7 @@
     <ClInclude Include="PuzzleConstants.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
+    <ClInclude Include="StageGrid.h" />
     <ClInclude Include="StageSelectScene.h" />
     <ClInclude Include="TickManager.h" />
     <ClInclude Include="TitleScene.h" />
@@ -166,6 +167,9 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </FxCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="assets\stage_layout.csv" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

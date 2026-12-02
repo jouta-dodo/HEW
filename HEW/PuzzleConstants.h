@@ -30,6 +30,7 @@ namespace PuzzleConstants
  constexpr float GoalY = 550.0f;
 	constexpr float GoalWidth = 70.0f;
 	constexpr float GoalHeight = 100.0f;
+
 }
 
 // FrameworkColor‚ğDirectX‚ÌColorF‚É•ÏŠ·‚·‚é‹¤’Êƒwƒ‹ƒp[ŠÖ”
