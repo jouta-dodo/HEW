@@ -310,3 +310,43 @@ void Graphics::DrawDashedBorder(float x, float y, float w, float h, const ColorF
 	DrawDashLine(x + w, y + h, x, y + h);
 	DrawDashLine(x, y + h, x, y);
 }
+
+void Graphics::DrawImageUV(float x, float y,float w,float h,ComPtr<ID3D11ShaderResourceView>texture,float u0,float v0,float u1,float v1,const ColorF& color)
+{
+	if (!s_context || !s_vertexBuffer || texture.Get() == nullptr)return;
+
+	float fWidth = (float)s_screenWidth;
+	float fHeight = (float)s_screenHeight;
+
+	float left = (x / fWidth) * 2.0f - 1.0f;
+	float right = ((x + w) / fWidth) * 2.0f - 1.0f;
+	float top = -((y / fHeight) * 2.0f - 1.0f);
+	float bottom = -(((y + h) / fHeight) * 2.0f - 1.0f);
+
+	Vertex vertices[4] =
+	{
+		{left,top,0.0f,color.r,color.g,color.b,color.a,u0,v0},
+		{right,top,0.0f,color.r,color.g,color.b,color.a,u1,v0},
+		{left,bottom,0.0f,color.r,color.g,color.b,color.a,u0,v1},
+		{right,bottom,0.0f,color.r,color.g,color.b,color.a,u1,v1}
+	};
+
+	D3D11_MAPPED_SUBRESOURCE mappedResource;
+	s_context->Map(s_vertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource);
+	memcpy(mappedResource.pData, vertices, sizeof(vertices));
+	s_context->Unmap(s_vertexBuffer.Get(), 0);
+
+	UINT stride = sizeof(Vertex);
+	UINT offset = 0;
+	s_context->IASetInputLayout(s_inputLayout.Get());
+	s_context->IASetVertexBuffers(0, 1, s_vertexBuffer.GetAddressOf(), &stride, &offset);
+	s_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+
+	s_context->VSSetShader(s_vertexShader.Get(), nullptr, 0);
+	s_context->PSSetShader(s_pixelShader.Get(), nullptr, 0);
+
+	ID3D11ShaderResourceView* pTex = texture.Get();
+	s_context->PSSetShaderResources(0, 1, &pTex);
+	s_context->PSSetSamplers(0, 1, s_samplerState.GetAddressOf());
+	s_context->Draw(4, 0);
+}

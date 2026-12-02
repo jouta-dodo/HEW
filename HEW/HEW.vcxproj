@@ -137,6 +137,7 @@
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="Scene.cpp" />
+    <ClCompile Include="SpriteAnimation.cpp" />
     <ClCompile Include="StageSelectScene.cpp" />
     <ClCompile Include="TitleScene.cpp" />
   </ItemGroup>
@@ -156,6 +157,7 @@
     <ClInclude Include="PuzzleConstants.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
+    <ClInclude Include="SpriteAnimation.h" />
     <ClInclude Include="StageSelectScene.h" />
     <ClInclude Include="TitleScene.h" />
   </ItemGroup>

@@ -65,7 +65,8 @@ public:
 	static void DrawDashedBorder(float x, float y, float w, float h, const ColorF& color, float dashLenght = 10.0f, float thickness = 2.0f);
 	//‰æ‘œ“\‚è•t‚¯‚Ì‚â‚Â
 	static ComPtr<ID3D11ShaderResourceView> LoadTexture(const wchar_t* filename);
-	static void DrawImage(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView> texture, const ColorF& color = Color::White);
+	static void DrawImage(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView>texture, const ColorF& color = Color::White);
+	static void DrawImageUV(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView>texture, float u0, float v0, float u1, float v1, const ColorF& color = Color::White);
 
 private:
 	static ComPtr<ID3D11Device> s_device;
