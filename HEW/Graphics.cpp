@@ -2,6 +2,8 @@
 #include<d3dcompiler.h>
 #include<wincodec.h>
 #include<vector>
+#include<string>
+#include<iostream>
 
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"dxgi.lib")
@@ -175,6 +177,58 @@ void Graphics::Uninit()
 	CoUninitialize(); //片付け
 }
 
+static std::wstring EnsurePngFile(const std::wstring& filename)
+{
+	size_t dotPos = filename.find_last_of(L'.');
+	if (dotPos == std::wstring::npos) return filename;
+
+	std::wstring ext = filename.substr(dotPos);
+	for (auto& c : ext)c = towlower(c);
+	if (ext == L".png")
+	{
+		return filename;
+	}
+
+	std::wstring pngPath = filename.substr(0, dotPos) + L".png";
+
+	if (GetFileAttributesW(pngPath.c_str()) != INVALID_FILE_ATTRIBUTES)
+	{
+		return pngPath;
+	}
+
+	if (GetFileAttributesW(filename.c_str()) == INVALID_FILE_ATTRIBUTES)
+	{
+		return filename;
+	}
+
+	ComPtr<IWICImagingFactory>factory;
+	if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) return filename;
+
+	ComPtr<IWICBitmapDecoder> decoder;
+	if (FAILED(factory->CreateDecoderFromFilename(filename.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder))) return filename;
+
+	ComPtr<IWICBitmapFrameDecode>frame;
+	if (FAILED(decoder->GetFrame(0, &frame))) return filename;
+
+	ComPtr<IWICStream>stream;
+	if (FAILED(factory->CreateStream(&stream))) return filename;
+	if (FAILED(stream->InitializeFromFilename(pngPath.c_str(), GENERIC_WRITE))) return filename;
+
+	ComPtr<IWICBitmapEncoder> encoder;
+	if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder))) return filename;
+	if (FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))) return filename;
+
+	ComPtr<IWICBitmapFrameEncode> frameEncode;
+	if (FAILED(encoder->CreateNewFrame(&frameEncode, nullptr))) return filename;
+	if (FAILED(frameEncode->Initialize(nullptr))) return filename;
+	if (FAILED(frameEncode->WriteSource(frame.Get(), nullptr))) return filename;
+
+	frameEncode->Commit();
+	encoder->Commit();
+
+	std::cout << "ログ:PNG以外の画像を検出したので.pngに変換しました\n";
+	return pngPath;
+}
 ComPtr<ID3D11ShaderResourceView> Graphics::LoadTexture(const wchar_t* filename)
 {
 	ComPtr<ID3D11ShaderResourceView> srv;
