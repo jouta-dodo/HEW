@@ -10,7 +10,8 @@ GameScene::GameScene(int stageIndex)
 {
 }
 
-bool GameScene::IsOverlapping(
+bool GameScene::IsOverlapping
+(
     float x1,
     float y1,
     float w1,
@@ -212,7 +213,7 @@ void GameScene::Update()
 {
     bo.Update();
 
-    // パズル配置フェーズ
+    // パズル配置フェーズここから下
     if (currentPhase == GamePhase::Setup)
     {
         player.UpdateGravity(
@@ -233,7 +234,7 @@ void GameScene::Update()
 
         if (Input::IsKeyPressed(Key::C))
         {
-            // Cキー：現在移動中のブロックだけを右下へ戻す。
+            // Cキー：で現在選択中のブロックをブロック置き場に戻せるように。
             puzzleUpdated =
                 simulator.ReturnHeldBlockToSource() || puzzleUpdated;
         }
@@ -260,7 +261,7 @@ void GameScene::Update()
             puzzleUpdated = true;
         }
 
-        // プレイ開始
+        //Eキーでパズル画面からアクション画面へ、テック開始
         if (Input::IsKeyPressed(Key::E))
         {
             currentPhase = GamePhase::Playing;
@@ -298,7 +299,7 @@ void GameScene::Update()
         }
 
         player.Update(
-            PuzzleConstants::WorldWidth,
+            PuzzleConstants::WindowWidth,
             720.0f);
 
         cameraX = player.GetX() -
@@ -309,16 +310,44 @@ void GameScene::Update()
             cameraX = 0.0f;
         }
 
-        const float maxCameraX =
-            PuzzleConstants::WorldWidth -
-            PuzzleConstants::WindowWidth;
+        float stageRight = 0.0f;
+        const std::vector<StageGrid::Rect>& walls =
+            stageGrid.GetWalls();
+
+        for (size_t i = 0; i < walls.size(); ++i)
+        {
+            const StageGrid::Rect& wall = walls[i];
+            const float wallRight =
+                stageGrid.ToWorldX(wall.x) +
+                stageGrid.ToWorldSize(wall.width);
+
+            if (wallRight <= stageRight)
+            {
+                continue;
+            }
+
+            stageRight = wallRight;
+        }
+
+        if (walls.empty())
+        {
+            stageRight = PuzzleConstants::WorldWidth;
+        }
+
+        float maxCameraX =
+            stageRight - PuzzleConstants::WindowWidth;
+
+        if (maxCameraX < 0.0f)
+        {
+            maxCameraX = 0.0f;
+        }
 
         if (cameraX > maxCameraX)
         {
             cameraX = maxCameraX;
         }
 
-        // プレイヤーのリスタート
+        //Rキー押したらリスタート
         bool rNow = (GetAsyncKeyState('R') & 0x8000) != 0;
 
         if (rNow && !rWasPressed)
@@ -339,7 +368,15 @@ void GameScene::Update()
         // Qキーで配置フェーズへ戻る
         if ((GetAsyncKeyState('Q') & 0x8000))
         {
+            const StageGrid::Rect playerCell = stageGrid.GetPlayer();
+
             currentPhase = GamePhase::Setup;
+            player.SetPos(
+                stageGrid.ToWorldX(playerCell.x),
+                stageGrid.ToWorldY(playerCell.y));
+            player.SetVelocityY(0.0f);
+            player.SetGrounded(true);
+            player.SetDead(false);
             cameraX = 0.0f;
             needsRedraw = true;
         }
@@ -442,7 +479,11 @@ void GameScene::Draw()
         ColorF(0.3f, 0.3f, 0.3f, 1.0f));
 
     player.Draw(cameraX);
-    bo.Draw();
+
+    if (currentPhase == GamePhase::Setup)
+    {
+        bo.Draw();
+    }
 
     // ======================================
     // ティック判定色によるステージブロック
@@ -541,7 +582,8 @@ void GameScene::Draw()
     }
 
     // CSVブロックの選択中枠
-    if (simulator.IsSourceFocused())
+    if (currentPhase == GamePhase::Setup &&
+        simulator.IsSourceFocused())
     {
         const int sourceFocusIndex = simulator.GetSourceFocusIndex();
         const float sourceStartX = 950.0f;
@@ -653,6 +695,23 @@ void GameScene::Draw()
     int focusedIdx = simulator.GetFocusedBlockIndex();
     int heldIdx = simulator.GetHeldIndex();
     const auto& blocks = simulator.GetBlocks();
+
+    if (currentPhase == GamePhase::Setup)
+    {
+        // テック配置盤面の列番号。
+        for (int x = 0; x < GRID_WIDTH; ++x)
+        {
+            const float drawX =
+                puzzleStartX +
+                x * (cellSize + cellSpacing);
+
+            DrawDigit(
+                x + 1,
+                drawX + cellSize * 0.35f,
+                puzzleStartY - 30.0f,
+                20.0f,
+                Color::White);
+        }
 
     // 各セルを描画
     for (int x = 0; x < GRID_WIDTH; x++)
@@ -803,138 +862,194 @@ void GameScene::Draw()
         }
     }
 
-    // プレイ中のティック対象列をハイライト
-    if (currentPhase == GamePhase::Playing)
-    {
-        const int currentTick =
-            tickManager.GetCurrentTick();
-
-        for (int y = 0; y < GRID_HEIGHT; y++)
-        {
-            int gridX = currentTick - 1;
-
-            if (gridX >= 0 && gridX < GRID_WIDTH)
-            {
-                float drawX =
-                    puzzleStartX +
-                    gridX * (cellSize + cellSpacing);
-
-                float drawY =
-                    puzzleStartY +
-                    y * (cellSize + cellSpacing);
-
-                float tickWidth =
-                    PuzzleConstants::FrameWidth;
-
-                Graphics::DrawImage(
-                    drawX - tickWidth,
-                    drawY - tickWidth,
-                    cellSize + tickWidth * 2.0f,
-                    cellSize + tickWidth * 2.0f,
-                    baseTex,
-                    Color::Cyan);
-
-                if (currentGrid[gridX][y].hasBlock)
-                {
-                    ColorF cellColor =
-                        GetColorFromFramework(
-                            currentGrid[gridX][y].color);
-
-                    Graphics::DrawImage(
-                        drawX,
-                        drawY,
-                        cellSize,
-                        cellSize,
-                        baseTex,
-                        cellColor);
-                }
-            }
-        }
     }
 
     // 各列のブロック色を描画
-    float resultBarY =
-        puzzleStartY +
-        GRID_HEIGHT * (cellSize + cellSpacing) +
-        12.0f;
-
-    float subBoxSize =
-        cellSize / 3.0f - 2.0f;
-
-    for (int x = 0; x < GRID_WIDTH; x++)
+    if (currentPhase == GamePhase::Setup)
     {
-        float drawX =
-            puzzleStartX +
-            x * (cellSize + cellSpacing);
+        const float resultBarY =
+            puzzleStartY +
+            GRID_HEIGHT * (cellSize + cellSpacing) +
+            12.0f;
 
-        if (currentPhase == GamePhase::Playing &&
-            x + 1 == currentTick)
+        const float subBoxSize =
+            cellSize / 3.0f - 2.0f;
+
+        for (int x = 0; x < GRID_WIDTH; x++)
         {
-            Graphics::DrawImage(
-                drawX - 3.0f,
-                resultBarY - 3.0f,
-                cellSize + 6.0f,
-                (subBoxSize + 2.0f) * 3.0f + 6.0f,
-                baseTex,
-                Color::Cyan);
-        }
+            const float drawX =
+                puzzleStartX +
+                x * (cellSize + cellSpacing);
 
-        int blockCount = 0;
-        bool displayedColors[7] = {};
+            int blockCount = 0;
+            bool displayedColors[7] = {};
 
-        for (int y = 0; y < GRID_HEIGHT; y++)
-        {
-            if (currentGrid[x][y].hasBlock)
+            for (int y = 0; y < GRID_HEIGHT; y++)
             {
-                FrameworkColor frameworkColor =
-                    currentGrid[x][y].color;
-                int colorIndex =
-                    static_cast<int>(frameworkColor);
-
-                if (colorIndex >= 0 &&
-                    colorIndex < 7 &&
-                    displayedColors[colorIndex])
+                if (currentGrid[x][y].hasBlock)
                 {
-                    continue;
+                    FrameworkColor frameworkColor =
+                        currentGrid[x][y].color;
+                    int colorIndex =
+                        static_cast<int>(frameworkColor);
+
+                    if (colorIndex >= 0 &&
+                        colorIndex < 7 &&
+                        displayedColors[colorIndex])
+                    {
+                        continue;
+                    }
+
+                    if (colorIndex >= 0 && colorIndex < 7)
+                    {
+                        displayedColors[colorIndex] = true;
+                    }
+
+                    ColorF blockColor =
+                        GetColorFromFramework(frameworkColor);
+
+                    float subY =
+                        resultBarY +
+                        blockCount * (subBoxSize + 2.0f);
+
+                    Graphics::DrawImage(
+                        drawX,
+                        subY,
+                        cellSize,
+                        subBoxSize,
+                        baseTex,
+                        blockColor);
+
+                    blockCount++;
                 }
+            }
 
-                if (colorIndex >= 0 && colorIndex < 7)
-                {
-                    displayedColors[colorIndex] = true;
-                }
-
-                ColorF blockColor =
-                    GetColorFromFramework(frameworkColor);
-
-                float subY =
-                    resultBarY +
-                    blockCount * (subBoxSize + 2.0f);
-
+            if (blockCount == 0)
+            {
                 Graphics::DrawImage(
                     drawX,
-                    subY,
+                    resultBarY,
                     cellSize,
+                    18.0f,
+                    baseTex,
+                    Color::Gray);
+            }
+        }
+    }
+    else
+    {
+        // 変更後：左右に余白を残して画面幅いっぱいに伸ばす
+        const float resultBarMargin = 160.0f;   // 左右の余白
+        const float resultBarWidth =
+            PuzzleConstants::WindowWidth - resultBarMargin * 2.0f;
+        const float resultBarHeight = 8.0f;
+        const float resultBarX = resultBarMargin;
+        const float resultBarY = 10.0f;
+
+        const float resultBoxY = resultBarY + resultBarHeight + 6.0f;
+        const float subBoxSize =
+            cellSize / 3.0f - 2.0f;
+        const float resultBoxHeight =
+            (subBoxSize + 2.0f) * 3.0f;
+        const float resultBoxWidth =
+            (resultBarWidth -
+             (GRID_WIDTH - 1) * 6.0f) / GRID_WIDTH;
+        const float resultBoxSpacing = 6.0f;
+        const float resultBoxStartX =
+            resultBarX;
+
+        Graphics::DrawRect(
+            resultBarX,
+            resultBarY,
+            resultBarWidth,
+            resultBarHeight,
+            Color::White);
+
+        for (int x = 0; x < GRID_WIDTH; ++x)
+        {
+            const float drawX =
+                resultBoxStartX +
+                x * (resultBoxWidth + resultBoxSpacing);
+
+            ColorF segmentColors[3] = {
+                ColorF(0.35f, 0.35f, 0.35f, 1.0f),
+                ColorF(0.35f, 0.35f, 0.35f, 1.0f),
+                ColorF(0.35f, 0.35f, 0.35f, 1.0f)
+            };
+            int segmentColorCount = 0;
+            bool displayedColors[7] = {};
+
+            for (int y = 0; y < GRID_HEIGHT; ++y)
+            {
+                if (currentGrid[x][y].hasBlock)
+                {
+                    const FrameworkColor frameworkColor =
+                        currentGrid[x][y].color;
+                    const int colorIndex =
+                        static_cast<int>(frameworkColor);
+
+                    if (colorIndex >= 0 &&
+                        colorIndex < 7 &&
+                        displayedColors[colorIndex])
+                    {
+                        continue;
+                    }
+
+                    if (colorIndex >= 0 && colorIndex < 7)
+                    {
+                        displayedColors[colorIndex] = true;
+                    }
+
+                    if (segmentColorCount < 3)
+                    {
+                        segmentColors[segmentColorCount] =
+                            GetColorFromFramework(frameworkColor);
+                        segmentColorCount++;
+                    }
+                }
+            }
+
+            for (int colorIndex = 0;
+                colorIndex < segmentColorCount;
+                ++colorIndex)
+            {
+                Graphics::DrawImage(
+                    drawX,
+                    resultBoxY +
+                    colorIndex * (subBoxSize + 2.0f),
+                    resultBoxWidth,
                     subBoxSize,
                     baseTex,
-                    blockColor);
+                    GetCellDisplayColor(segmentColors[colorIndex], x));   
+            }
 
-                blockCount++;
+            if (segmentColorCount == 0)
+            {
+                Graphics::DrawImage(
+                    drawX,
+                    resultBoxY,
+                    resultBoxWidth,
+                    18.0f,
+                    baseTex,
+                    GetCellDisplayColor(Color::Gray, x));   
             }
         }
 
-        if (blockCount == 0)
-        {
-            Graphics::DrawImage(
-                drawX,
-                resultBarY,
-                cellSize,
-                18.0f,
-                baseTex,
-                Color::Gray);
-        }
+        const float progress = tickManager.GetProgress();
+        const float progressPosition =
+            (currentTick - 1 + progress) / GRID_WIDTH;
+        const float progressX =
+            resultBarX + resultBarWidth * progressPosition;
+
+        Graphics::DrawRect(
+            resultBarX,
+            resultBarY,
+            progressX - resultBarX,
+            resultBarHeight,
+            Color::Black);
     }
 
-    // コンソールへの配置状態表示
+    // コンソールへの配置状態表示(デバック用)
     if (currentPhase == GamePhase::Setup &&
         needsRedraw)
     {

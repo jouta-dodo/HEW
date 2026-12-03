@@ -31,6 +31,11 @@ int TickManager::GetCurrentTick() const
     return currentTick;
 }
 
+float TickManager::GetProgress() const
+{
+    return tickTimer / tickInterval;
+}
+
 int TickManager::GetTickLoopCount() const
 {
     return tickLoopCount;

@@ -23,7 +23,7 @@ private:
     int tickLoopCount = 1;
 
     float tickTimer = 0.0f;
-    const float tickInterval = 0.5f;
+    const float tickInterval = 0.6f;
 
 public:
     // ティック番号、タイマー、ループ回数を初期状態へ戻す。
@@ -34,6 +34,9 @@ public:
 
     // 現在判定している列番号を取得する。
     int GetCurrentTick() const;
+
+    // 現在のティック区間内の進行割合を取得する。
+    float GetProgress() const;
 
     // 経過したティックループ数を取得する。
     int GetTickLoopCount() const;

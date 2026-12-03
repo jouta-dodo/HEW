@@ -19,7 +19,7 @@
 // GetTile/SetTile は1マス単位、Rect の x/y/width/height もマス単位です。
 // GetGroundPlatforms() で取得できる足場も同じグリッド座標で管理します。
 // LoadLayoutCSV() は「種類,x,y,幅,高さ」形式のCSVを読み込みます。
-// 種類は player / star / goal / platform / red / blue / yellow / purple です。
+// 種類は player / star / goal / platform / wall / red / blue / yellow / purple です。
 // ステージを初期状態へ戻す場合は Initialize() を呼び出してください。
 class StageGrid
 {
@@ -68,7 +68,7 @@ public:
             Width * Height,
             Tile::Empty);
 
-        // 現在のステージの地面は、画面座標Y=650に配置する。
+        // 現在のステージの地面は、画面座標Y=650に配置する。ここは基本の地面でどのステージでの共通。
         for (int x = 0; x < Width; ++x)
         {
             SetTile(x, 13, Tile::Ground);
@@ -82,6 +82,10 @@ public:
         //地面以外の足場オブジェクト、このステージは紫の左側にある足場。
         m_groundPlatforms.clear();
         m_groundPlatforms.push_back({ 0, 7, 6, 1 });
+
+        // PC画面内に収まるステージ右端の壁。
+        m_walls.clear();
+        m_walls.push_back({ 24, 0, 1, 13 });
 
         // 色付きオブジェクトもステージグリッドで管理する。
         m_objects.clear();
@@ -103,6 +107,7 @@ public:
 
         Initialize();
         m_groundPlatforms.clear();
+        m_walls.clear();
         m_objects.clear();
 
         std::string line;
@@ -225,6 +230,10 @@ public:
             {
                 m_groundPlatforms.push_back(bounds);
             }
+            else if (type == "wall")
+            {
+                m_walls.push_back(bounds);
+            }
             else
             {
                 Tile tile;
@@ -296,6 +305,11 @@ public:
         return m_groundPlatforms;
     }
 
+    const std::vector<Rect>& GetWalls() const
+    {
+        return m_walls;
+    }
+
     const std::vector<ColoredObject>& GetColoredObjects() const
     {
         return m_objects;
@@ -327,6 +341,7 @@ private:
 
     std::vector<Tile> m_tiles;
     std::vector<Rect> m_groundPlatforms;
+    std::vector<Rect> m_walls;
     std::vector<ColoredObject> m_objects;
 
     Rect m_player;
