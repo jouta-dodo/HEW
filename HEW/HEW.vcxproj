@@ -132,11 +132,13 @@
     <ClCompile Include="GameScene.cpp" />
     <ClCompile Include="Graphics.cpp" />
     <ClCompile Include="Input.cpp" />
+    <ClCompile Include="LayerManager.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="PlacementSimulator.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="Scene.cpp" />
+    <ClCompile Include="SpriteAnimation.cpp" />
     <ClCompile Include="StageSelectScene.cpp" />
     <ClCompile Include="TitleScene.cpp" />
   </ItemGroup>
@@ -151,11 +153,13 @@
     <ClInclude Include="GameScene.h" />
     <ClInclude Include="Graphics.h" />
     <ClInclude Include="Input.h" />
+    <ClInclude Include="LayerManager.h" />
     <ClInclude Include="PlacementSimulator.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="PuzzleConstants.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
+    <ClInclude Include="SpriteAnimation.h" />
     <ClInclude Include="StageSelectScene.h" />
     <ClInclude Include="TitleScene.h" />
   </ItemGroup>

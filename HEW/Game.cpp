@@ -3,6 +3,7 @@
 #include "Scene.h"
 #include "TitleScene.h"
 #include <iostream>
+#include"SpriteAnimation.h"
 
 // パズル・判定モジュールおよび設定のインクルード
 // ==========================================
@@ -34,9 +35,32 @@ using namespace std;
 //	}
 //上みたいな感じね
 //大元のゲームシーンは三種の神器直接使えばオッケー
-//=================================================================================
+//========================================================================================
+
+//================================================
+//レイヤー管理機能の使い方
+//
+// Game::Drawに書きます
+// 
+//LayerManager::Add(Layer::Player,[&]()
+//{
+//	Graphics::DrawRect()300.0f,200.0f,100.0f,100.0f,Colo::Red);
+//});
+//上みたいな感じで今まで書いてたのにプラスで描く感じです
+//レイヤーが奥の順にこっちは書かなくてもレイヤーで指定しているのが奥であれば問題ないです
+//ここでレイヤーの位置を少し変えたい場合は
+//LayerManager::Add(static_cast<int>(Layer::Player)+〇,[&]())
+//上みたいな感じで書くとここでも変えれます
+//大元のレイヤーに振り分ける数字はLayerManagerの一番上の行参照
+// 
+// これ絶対書く！
+// LayerManager::DrawAll();
+//=======================================================================================
+
 namespace Game
 {
+	SpriteAnimation testAnim;
+
 	enum class Cmd { Jump, MoveLeft, MoveRight };
 	ComPtr<ID3D11ShaderResourceView> texPlayer;
 	ComPtr<ID3D11ShaderResourceView> texWhite; //白の正方形画像 名前は　siroiro.png
@@ -148,6 +172,18 @@ namespace Game
 	//=======
 	void Init()
 	{
+		auto tex = Graphics::LoadTexture(L"assets\\sprite\\mayoi.jpg");
+
+		if (tex.Get() == nullptr)
+		{
+			cout << "エラー:テスト用のスプライトシートの読み込み失敗";
+			return;
+		}
+		cout << "ログ:スプライトシートの読み込み成功";
+
+
+
+
 		Input::BindAction(Cmd::MoveLeft, { Key::Left, Key::A }, { Button::Left });
 		Input::BindAction(Cmd::MoveRight, { Key::Right, Key::D }, { Button::Right });
 
@@ -158,11 +194,69 @@ namespace Game
 
 		// 起動時のシーンをタイトルにする
 		SceneManager::ChangeScene(new TitleScene());
+
+		//=======================================================================
+		//音の再生の使い方
+		//
+		//読み込み方
+		// BGMの場合
+		// Audio::Load(L"assets\\stage1.mp3",L"BgmStage1");
+		// 
+		// SEの場合
+		// Audio::Load(L"assets\\jump.wav",L"SeJump");
+		// このようにまず読み込むファイルのパスを入力してその音源の名前決めます
+		// 
+		// 呼び方
+		// Audio::PlayBGM(L"BgmStage1");
+		// BGMを呼ぶ場合はInitでこう書くと呼べます
+		// 
+		// SEを呼ぶ場合は
+		// Audio::PlaySE(L"SeJump");
+		// この書き方のやつをUpdateの使いたいところに書くと呼べます
+		//=======================================================================
+
+		//=============================================================================
+		//スプライトアニメーションの使い方
+		//
+		//①
+		//初期化(横4×縦2なら0~7番が自動で振られます)
+		//playerAnim>Setup(tex,4,2,8,true);
+		//
+		//②使い方パターンA:番号を直接指定して描く(Update不要)
+		//playerAnim.DrawIndex(100.0f,100.0f,64.0f,64.0f,0); 0番の絵を描く
+		//playerAnim.DrawIndex(200.0f,100.0f,64.0f,64.0f,5); 5番の絵を描く
+		//
+		//③使い方パターンB:番号を指定してアニメーションをさせる(こっちはUpdateいるよ)
+		//playerAnim.SetRange(0,3); 0~3番をループ
+		//playerAnim.SetRange(4,7); 4~7番をループ
+		//playerAnim.Update();
+		//playerAnim.Draw(playerX,playerY,100.0f,100.0f,isLeft);
+		//
+		//ちょっとややこしいけど用途に分けて細かく作れます
+		//=============================================================================
 	}
 
 	void Update()
 	{
 
+		//===========================================
+		// スティックの使い方
+		// 
+		// まずスティックの傾きを取得する
+		// 例
+		// float stickX=Input::GetLeftStickX();
+		// float stickY=Input::GetLeftStickY();
+		// 
+		// 傾き具合によっての移動速度を決める
+		// player+=stickX*5.0f;
+		// player-=stickY*5.0f;
+		// 
+		// 下のように書くと既存のキーと十字キーも併用できる
+		// if(Input::IsHeld(Cmd::MoveLeft)) playerX-=5.0f;
+		// if(Input::IsHeld(Cmd::MoveRight)) playerX+=5.0f;
+		// ==========================================
+		
+		//===========================================
 		//  パズル配置フェーズ
 		// ==========================================
 		if (currentPhase == GamePhase::Setup)

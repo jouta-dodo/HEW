@@ -2,6 +2,8 @@
 #include<d3dcompiler.h>
 #include<wincodec.h>
 #include<vector>
+#include<string>
+#include<iostream>
 
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"dxgi.lib")
@@ -175,6 +177,58 @@ void Graphics::Uninit()
 	CoUninitialize(); //片付け
 }
 
+static std::wstring EnsurePngFile(const std::wstring& filename)
+{
+	size_t dotPos = filename.find_last_of(L'.');
+	if (dotPos == std::wstring::npos) return filename;
+
+	std::wstring ext = filename.substr(dotPos);
+	for (auto& c : ext)c = towlower(c);
+	if (ext == L".png")
+	{
+		return filename;
+	}
+
+	std::wstring pngPath = filename.substr(0, dotPos) + L".png";
+
+	if (GetFileAttributesW(pngPath.c_str()) != INVALID_FILE_ATTRIBUTES)
+	{
+		return pngPath;
+	}
+
+	if (GetFileAttributesW(filename.c_str()) == INVALID_FILE_ATTRIBUTES)
+	{
+		return filename;
+	}
+
+	ComPtr<IWICImagingFactory>factory;
+	if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) return filename;
+
+	ComPtr<IWICBitmapDecoder> decoder;
+	if (FAILED(factory->CreateDecoderFromFilename(filename.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder))) return filename;
+
+	ComPtr<IWICBitmapFrameDecode>frame;
+	if (FAILED(decoder->GetFrame(0, &frame))) return filename;
+
+	ComPtr<IWICStream>stream;
+	if (FAILED(factory->CreateStream(&stream))) return filename;
+	if (FAILED(stream->InitializeFromFilename(pngPath.c_str(), GENERIC_WRITE))) return filename;
+
+	ComPtr<IWICBitmapEncoder> encoder;
+	if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder))) return filename;
+	if (FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))) return filename;
+
+	ComPtr<IWICBitmapFrameEncode> frameEncode;
+	if (FAILED(encoder->CreateNewFrame(&frameEncode, nullptr))) return filename;
+	if (FAILED(frameEncode->Initialize(nullptr))) return filename;
+	if (FAILED(frameEncode->WriteSource(frame.Get(), nullptr))) return filename;
+
+	frameEncode->Commit();
+	encoder->Commit();
+
+	std::cout << "ログ:PNG以外の画像を検出したので.pngに変換しました\n";
+	return pngPath;
+}
 ComPtr<ID3D11ShaderResourceView> Graphics::LoadTexture(const wchar_t* filename)
 {
 	ComPtr<ID3D11ShaderResourceView> srv;
@@ -309,4 +363,44 @@ void Graphics::DrawDashedBorder(float x, float y, float w, float h, const ColorF
 	DrawDashLine(x + w, y, x + w, y + h);
 	DrawDashLine(x + w, y + h, x, y + h);
 	DrawDashLine(x, y + h, x, y);
+}
+
+void Graphics::DrawImageUV(float x, float y,float w,float h,ComPtr<ID3D11ShaderResourceView>texture,float u0,float v0,float u1,float v1,const ColorF& color)
+{
+	if (!s_context || !s_vertexBuffer || texture.Get() == nullptr)return;
+
+	float fWidth = (float)s_screenWidth;
+	float fHeight = (float)s_screenHeight;
+
+	float left = (x / fWidth) * 2.0f - 1.0f;
+	float right = ((x + w) / fWidth) * 2.0f - 1.0f;
+	float top = -((y / fHeight) * 2.0f - 1.0f);
+	float bottom = -(((y + h) / fHeight) * 2.0f - 1.0f);
+
+	Vertex vertices[4] =
+	{
+		{left,top,0.0f,color.r,color.g,color.b,color.a,u0,v0},
+		{right,top,0.0f,color.r,color.g,color.b,color.a,u1,v0},
+		{left,bottom,0.0f,color.r,color.g,color.b,color.a,u0,v1},
+		{right,bottom,0.0f,color.r,color.g,color.b,color.a,u1,v1}
+	};
+
+	D3D11_MAPPED_SUBRESOURCE mappedResource;
+	s_context->Map(s_vertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource);
+	memcpy(mappedResource.pData, vertices, sizeof(vertices));
+	s_context->Unmap(s_vertexBuffer.Get(), 0);
+
+	UINT stride = sizeof(Vertex);
+	UINT offset = 0;
+	s_context->IASetInputLayout(s_inputLayout.Get());
+	s_context->IASetVertexBuffers(0, 1, s_vertexBuffer.GetAddressOf(), &stride, &offset);
+	s_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+
+	s_context->VSSetShader(s_vertexShader.Get(), nullptr, 0);
+	s_context->PSSetShader(s_pixelShader.Get(), nullptr, 0);
+
+	ID3D11ShaderResourceView* pTex = texture.Get();
+	s_context->PSSetShaderResources(0, 1, &pTex);
+	s_context->PSSetSamplers(0, 1, s_samplerState.GetAddressOf());
+	s_context->Draw(4, 0);
 }
