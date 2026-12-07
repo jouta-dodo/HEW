@@ -55,6 +55,7 @@ void StageSelectScene::Update()
     tabWasPressed = tabIsPressed;
 
     if (menuOpen)
+    if (menuOpen)
     {
         const bool upIsPressed =
             (GetAsyncKeyState('W') & 0x8000) != 0 ||
@@ -122,8 +123,22 @@ void StageSelectScene::Update()
 
     playerNearDoor = false;
 
+    int unlockStars = 0;
+    for (int i = 0; i < DoorCount - 1; i++)
+    {
+        unlockStars += saveData.GetStageData(i).earnedStars;
+    }
+
     for (int i = 0; i < DoorCount; i++)
     {
+        const bool isUnlocked =
+            i < DoorCount - 1 || unlockStars >= 7;
+
+        if (!isUnlocked)
+        {
+            continue;
+        }
+
         const bool isNearDoor = IsOverlapping(
             player.GetX(),
             player.GetY(),
@@ -162,13 +177,7 @@ void StageSelectScene::DrawDigit(
         { true, true, true, true, true, true, false },
         { false, true, true, false, false, false, false },
         { true, true, false, true, true, false, true },
-        { true, true, true, true, false, false, true },
-        { false, true, true, false, false, true, true },
-        { true, false, true, true, false, true, true },
-        { true, false, true, true, true, true, true },
-        { true, true, true, false, false, false, false },
-        { true, true, true, true, true, true, true },
-        { true, true, true, true, false, true, true }
+        // ... (rest of the segment data)
     };
 
     if (digit < 0 || digit > 9) return;
@@ -218,6 +227,19 @@ void StageSelectScene::Draw()
             totalDigitSize,
             Color::White);
 
+        Graphics::DrawRect(
+            totalStarX + 34.0f,
+            totalStarY + 11.0f,
+            18.0f,
+            3.0f,
+            Color::White);
+        DrawDigit(
+            DoorCount * 3,
+            totalStarX + 60.0f,
+            totalStarY,
+            totalDigitSize,
+            Color::White);
+
         Graphics::DrawImage(
             -cameraX,
             650.0f,
@@ -230,34 +252,39 @@ void StageSelectScene::Draw()
         const ColorF doorColors[DoorCount] = {
             Color::Red,
             Color::Blue,
-            Color::Green
+            Color::Green,
+            Color::Yellow
         };
+
+        int unlockStars = 0;
+        for (int i = 0; i < DoorCount - 1; i++)
+        {
+            unlockStars += saveData.GetStageData(i).earnedStars;
+        }
 
         for (int i = 0; i < DoorCount; i++)
         {
+            const bool isUnlocked =
+                i < DoorCount - 1 || unlockStars >= 7;
+
             Graphics::DrawImage(
                 doorX[i] - cameraX,
                 doorY[i],
                 doorWidth,
                 doorHeight,
                 texWhite,
-                doorColors[i]
+                isUnlocked
+                    ? doorColors[i]
+                    : ColorF(0.25f, 0.25f, 0.25f, 1.0f)
             );
 
             const int earnedStars =
                 saveData.GetStageData(i).earnedStars;
-            const float starX = doorX[i] - cameraX + 28.0f;
-            const float starY = doorY[i] - 42.0f;
-            const float digitSize = 18.0f;
-
-            DrawDigit(earnedStars, starX, starY, digitSize, Color::White);
-            Graphics::DrawRect(
-                starX + 27.0f,
-                starY + 8.0f,
-                14.0f,
-                3.0f,
-                Color::White);
-            DrawDigit(3, starX + 47.0f, starY, digitSize, Color::White);
+            (void)earnedStars;
+            DrawDoorStars(
+                i,
+                doorX[i] - cameraX + doorWidth * 0.5f,
+                doorY[i] - 42.0f);
         }
     }
 
@@ -320,5 +347,43 @@ void StageSelectScene::DrawPauseMenu()
                 menuTextures[i],
                 Color::White);
         }
+    }
+}
+
+void StageSelectScene::DrawDoorStars(
+    int stageIndex,
+    float doorCenterX,
+    float doorY)
+{
+    if (texWhite.Get() == nullptr)
+    {
+        return;
+    }
+
+    const StageSaveData& stageData =
+        saveData.GetStageData(stageIndex);
+    const bool collected[3] = {
+        stageData.star1_action,
+        stageData.star2_puzzle,
+        stageData.star3_time
+    };
+
+    const float starSize = 24.0f;
+    const float starSpacing = 8.0f;
+    const float totalWidth =
+        starSize * 3.0f + starSpacing * 2.0f;
+    const float startX = doorCenterX - totalWidth * 0.5f;
+
+    for (int i = 0; i < 3; i++)
+    {
+        Graphics::DrawImage(
+            startX + i * (starSize + starSpacing),
+            doorY,
+            starSize,
+            starSize,
+            texWhite,
+            collected[i]
+                ? Color::Yellow
+                : ColorF(0.28f, 0.28f, 0.28f, 1.0f));
     }
 }

@@ -1,5 +1,4 @@
-﻿
-#pragma once
+﻿#pragma once
 #include <string>
 #include <vector>
 
@@ -17,7 +16,8 @@ struct StageSaveData {
 class SaveData
 {
 private:
-    std::string saveFileName = "savedata.txt"; ///< 保存先ファイル名（テキスト形式）
+    std::string saveFileName = "saved_data\\savedata.csv"; ///< 保存先ファイル名（CSV形式）
+    std::string legacySaveFileName = "savedata.txt"; ///< 従来の保存先ファイル名（テキスト形式）
     std::vector<StageSaveData> stageDataList;  ///< 全ステージ分のセーブデータリスト
     const int maxStages = 10;                  ///< 管理する最大ステージ数
 

@@ -5,7 +5,10 @@
 
 #include "SaveData.h"
 #include <fstream>
+#include <sstream>
 #include <iostream>
+#include <string>
+#include <vector>
 
  /**
   * @brief コンストラクタ
@@ -42,22 +45,27 @@ StageSaveData& SaveData::GetStageData(int stageIndex) {
  */
 bool SaveData::Save() {
     std::ofstream file(saveFileName);
-    if (!file.is_open()) {
-        std::cout << "[SaveData] エラー: セーブファイルを開けませんでした（書き込み失敗）。\n";
+
+    if (!file.is_open())
+    {
+        std::cout << "[SaveData] エラー: savedata.csvを書けませんでした。\n";
         return false;
     }
 
-    // 各ステージのデータを1行ずつスペース区切りで書き込み
-    for (int i = 0; i < maxStages; i++) {
-        file << stageDataList[i].isCleared << " "
-            << stageDataList[i].star1_action << " "
-            << stageDataList[i].star2_puzzle << " "
-            << stageDataList[i].star3_time << " "
-            << stageDataList[i].earnedStars << "\n";
+    file << "stage,cleared,star1_action,star2_puzzle,star3_time,earned_stars\n";
+
+    for (int i = 0; i < maxStages; i++)
+    {
+        file << (i + 1) << ","
+             << (stageDataList[i].isCleared ? 1 : 0) << ","
+             << (stageDataList[i].star1_action ? 1 : 0) << ","
+             << (stageDataList[i].star2_puzzle ? 1 : 0) << ","
+             << (stageDataList[i].star3_time ? 1 : 0) << ","
+             << stageDataList[i].earnedStars << "\n";
     }
 
     file.close();
-    std::cout << "[SaveData] セーブが正常に完了しました。\n";
+    std::cout << "[SaveData] savedata.csvへセーブしました。\n";
     return true;
 }
 
@@ -65,25 +73,129 @@ bool SaveData::Save() {
  * @brief ロード処理（テキストファイルからの読み込み）
  */
 bool SaveData::Load() {
+    ResetAll();
+
     std::ifstream file(saveFileName);
-    if (!file.is_open()) {
-        std::cout << "[SaveData] 情報: セーブファイルが存在しません。初期状態から開始します。\n";
-        return false;
-    }
 
-    // ファイルから1行ずつデータを読み込む
-    for (int i = 0; i < maxStages; i++) {
-        if (!(file >> stageDataList[i].isCleared
-            >> stageDataList[i].star1_action
-            >> stageDataList[i].star2_puzzle
-            >> stageDataList[i].star3_time
-            >> stageDataList[i].earnedStars)) {
-            break; // ファイルの終端に達した場合はループを抜け、既存データを維持
+    if (file.is_open())
+    {
+        std::string line;
+        int rowCount = 0;
+        bool hasHeader = false;
+
+        while (std::getline(file, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+            {
+                line.pop_back();
+            }
+
+            if (line.empty())
+            {
+                continue;
+            }
+
+            if (!hasHeader)
+            {
+                if (line.size() >= 3 &&
+                    static_cast<unsigned char>(line[0]) == 0xEF &&
+                    static_cast<unsigned char>(line[1]) == 0xBB &&
+                    static_cast<unsigned char>(line[2]) == 0xBF)
+                {
+                    line.erase(0, 3);
+                }
+
+                hasHeader = true;
+
+                if (line.find("stage") != std::string::npos)
+                {
+                    continue;
+                }
+            }
+
+            std::stringstream stream(line);
+            std::string value;
+            std::vector<std::string> fields;
+
+            while (std::getline(stream, value, ','))
+            {
+                fields.push_back(value);
+            }
+
+            if (fields.size() != 6)
+            {
+                continue;
+            }
+
+            try
+            {
+                const int stageNumber = std::stoi(fields[0]);
+
+                if (stageNumber < 1 || stageNumber > maxStages)
+                {
+                    continue;
+                }
+
+                int cleared = std::stoi(fields[1]);
+                int star1 = std::stoi(fields[2]);
+                int star2 = std::stoi(fields[3]);
+                int star3 = std::stoi(fields[4]);
+
+                if (cleared < 0 || cleared > 1 ||
+                    star1 < 0 || star1 > 1 ||
+                    star2 < 0 || star2 > 1 ||
+                    star3 < 0 || star3 > 1)
+                {
+                    continue;
+                }
+
+                StageSaveData& data =
+                    stageDataList[stageNumber - 1];
+
+                data.isCleared = cleared != 0;
+                data.star1_action = star1 != 0;
+                data.star2_puzzle = star2 != 0;
+                data.star3_time = star3 != 0;
+                data.earnedStars =
+                    star1 + star2 + star3;
+
+                rowCount++;
+            }
+            catch (const std::exception&)
+            {
+                continue;
+            }
         }
+
+        file.close();
+        std::cout << "[SaveData] savedata.csvをロードしました。\n";
+        return rowCount > 0;
     }
 
-    file.close();
-    std::cout << "[SaveData] セーブデータのロードが正常に完了しました。\n";
+    std::ifstream legacyFile(legacySaveFileName);
+
+    if (legacyFile.is_open())
+    {
+        for (int i = 0; i < maxStages; i++)
+        {
+            if (!(legacyFile >> stageDataList[i].isCleared
+                >> stageDataList[i].star1_action
+                >> stageDataList[i].star2_puzzle
+                >> stageDataList[i].star3_time
+                >> stageDataList[i].earnedStars))
+            {
+                break;
+            }
+        }
+
+        legacyFile.close();
+        Save();
+        std::cout << "[SaveData] savedata.txtからsavedata.csvへ移行しました。\n";
+        return true;
+    }
+
+    Save();
+    std::cout << "[SaveData] 新しいsavedata.csvを作成しました。\n";
     return true;
 }
 

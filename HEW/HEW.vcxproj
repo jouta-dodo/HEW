@@ -170,6 +170,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\stage_layout.csv" />
+    <None Include="savedata.csv" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

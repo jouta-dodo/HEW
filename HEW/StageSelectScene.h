@@ -13,9 +13,9 @@ private:
     ComPtr<ID3D11ShaderResourceView> texWhite;
     ComPtr<ID3D11ShaderResourceView> texFKey;
 
-    static constexpr int DoorCount = 3;
-    float doorX[DoorCount] = { 300.0f, 1100.0f, 1900.0f };
-    float doorY[DoorCount] = { 550.0f, 550.0f, 550.0f };
+    static constexpr int DoorCount = 4;
+    float doorX[DoorCount] = { 300.0f, 1100.0f, 1900.0f, 2380.0f };
+    float doorY[DoorCount] = { 550.0f, 550.0f, 550.0f, 550.0f };
     float doorWidth = 80.0f;
     float doorHeight = 100.0f;
     float cameraX = 0.0f;
@@ -32,6 +32,7 @@ private:
     bool menuConfirmWasPressed = false;
 
     void DrawDigit(int digit, float x, float y, float size, const ColorF& color);
+    void DrawDoorStars(int stageIndex, float doorCenterX, float doorY);
     void DrawPauseMenu();
 
     bool IsOverlapping(float x1, float y1, float w1, float h1, float x2, float y2, float w2, float h2);
