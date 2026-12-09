@@ -133,6 +133,5 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\stage_layout.csv" />
-    <None Include="savedata.csv" />
   </ItemGroup>
 </Project>
