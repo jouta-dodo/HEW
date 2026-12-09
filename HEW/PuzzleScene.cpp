@@ -1,5 +1,6 @@
-#include "PuzzleScene.h"
+ï»¿#include "PuzzleScene.h"
 #include "ActionScene.h"
+#include "StageSelectScene.h"
 #include "StageDraw.h"
 #include "PuzzleConstants.h"
 #include "Input.h"
@@ -25,10 +26,13 @@ void PuzzleScene::SyncSourceBlocks()
 
 void PuzzleScene::Init()
 {
-    std::cout << " ƒpƒYƒ‹‰æ–Ê‰Šú‰» \n";
+    std::cout << " ãƒ‘ã‚ºãƒ«ç”»é¢åˆæœŸåŒ– \n";
 
     texPlayer = Graphics::LoadTexture(L"assets\\ui.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
+    texSelect = Graphics::LoadTexture(L"assets\\siroiro.png");
+    texAction = Graphics::LoadTexture(L"assets\\siroiro.png");
+    texReset = Graphics::LoadTexture(L"assets\\siroiro.png");
 
     player.Init(texPlayer);
 
@@ -44,37 +48,99 @@ void PuzzleScene::Init()
     SyncSourceBlocks();
 
     isSpacePressedLastFrame = false;
+    isTabPressedLastFrame = false;
+    isBottomButtonFocused = false;
+    selectedButtonIndex = static_cast<int>(BottomButton::ActionScene);
     needsRedraw = true;
 }
 
 void PuzzleScene::Update()
 {
-    PlacementSimulator& simulator = m_session->simulator;
+    StageSession& session = *m_session;
+    PlacementSimulator& simulator = session.simulator;
 
     player.UpdateGravity(
         PuzzleConstants::WindowWidth,
         720.0f);
 
-    bool puzzleUpdated = simulator.UpdateInput();
-
     const bool isSpaceCurrent = Input::IsKeyHeld(Key::Space);
-
-    if (isSpaceCurrent && !isSpacePressedLastFrame)
-    {
-        simulator.ToggleGrab();
-        puzzleUpdated = true;
-    }
-
+    const bool spaceTriggered = isSpaceCurrent && !isSpacePressedLastFrame;
     isSpacePressedLastFrame = isSpaceCurrent;
 
-    if (Input::IsKeyPressed(Key::C))
+    const bool isTabCurrent = (GetAsyncKeyState(VK_TAB) & 0x8000) != 0;
+    const bool tabTriggered = isTabCurrent && !isTabPressedLastFrame;
+    isTabPressedLastFrame = isTabCurrent;
+
+    // Tabã‚­ãƒ¼ï¼šãƒ‘ã‚ºãƒ«æ“ä½œã¨ä¸‹éƒ¨3ãƒœã‚¿ãƒ³é¸æŠã®åˆ‡æ›¿
+    if (tabTriggered)
     {
-        // CƒL[F‘I‘ğ’†‚ÌƒuƒƒbƒN‚ğƒuƒƒbƒN’u‚«ê‚É–ß‚·
-        puzzleUpdated =
-            simulator.ReturnHeldBlockToSource() || puzzleUpdated;
+        isBottomButtonFocused = !isBottomButtonFocused;
+        needsRedraw = true;
     }
 
-    // RƒL[FƒpƒYƒ‹‚ÌƒŠƒZƒbƒg
+    bool puzzleUpdated = false;
+
+    if (isBottomButtonFocused)
+    {
+        // A/Dã§3ãƒœã‚¿ãƒ³ã‚’é¸æŠç§»å‹•
+        if (Input::IsKeyPressed(Key::A) || Input::IsKeyPressed(Key::Left))
+        {
+            selectedButtonIndex =
+                (selectedButtonIndex + static_cast<int>(BottomButton::Count) - 1) %
+                static_cast<int>(BottomButton::Count);
+        }
+
+        if (Input::IsKeyPressed(Key::D) || Input::IsKeyPressed(Key::Right))
+        {
+            selectedButtonIndex =
+                (selectedButtonIndex + 1) %
+                static_cast<int>(BottomButton::Count);
+        }
+
+        // Space ã¾ãŸã¯ Enter ã§é¸æŠä¸­ã®ãƒœã‚¿ãƒ³ã‚’å®Ÿè¡Œ
+        if (spaceTriggered || Input::IsKeyPressed(Key::Enter))
+        {
+            const BottomButton chosen =
+                static_cast<BottomButton>(selectedButtonIndex);
+
+            if (chosen == BottomButton::StageSelect)
+            {
+                SceneManager::ChangeScene(new StageSelectScene());
+                return;
+            }
+            else if (chosen == BottomButton::ActionScene)
+            {
+                SceneManager::ChangeScene(new ActionScene(m_session));
+                return;
+            }
+            else if (chosen == BottomButton::ResetPuzzle)
+            {
+                simulator.ResetBlocks();
+                SyncSourceBlocks();
+                isBottomButtonFocused = false;
+                puzzleUpdated = true;
+            }
+        }
+    }
+    else
+    {
+        puzzleUpdated = simulator.UpdateInput();
+
+        if (spaceTriggered)
+        {
+            simulator.ToggleGrab();
+            puzzleUpdated = true;
+        }
+
+        if (Input::IsKeyPressed(Key::C))
+        {
+            // Cã‚­ãƒ¼ï¼šé¸æŠä¸­ã®ãƒ–ãƒ­ãƒƒã‚¯ã‚’ãƒ–ãƒ­ãƒƒã‚¯ç½®ãå ´ã«æˆ»ã™
+            puzzleUpdated =
+                simulator.ReturnHeldBlockToSource() || puzzleUpdated;
+        }
+    }
+
+    // Rã‚­ãƒ¼ï¼šãƒ‘ã‚ºãƒ«ã®ãƒªã‚»ãƒƒãƒˆ
     if ((GetAsyncKeyState('R') & 0x8000))
     {
         simulator.ResetBlocks();
@@ -83,7 +149,7 @@ void PuzzleScene::Update()
 
     SyncSourceBlocks();
 
-    // EƒL[FƒAƒNƒVƒ‡ƒ“‰æ–Ê‚Ö
+    // Eã‚­ãƒ¼ï¼šã‚¢ã‚¯ã‚·ãƒ§ãƒ³ç”»é¢ã¸
     if (Input::IsKeyPressed(Key::E))
     {
         SceneManager::ChangeScene(new ActionScene(m_session));
@@ -96,33 +162,124 @@ void PuzzleScene::Update()
     }
 }
 
+void PuzzleScene::DrawStagePreview(const StageSession& session)
+{
+    // ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼æ ï¼ˆå·¦ä¸Šï¼‰
+    const float previewX = 56.0f;
+    const float previewY = 104.0f;
+    const float previewW = 580.0f;
+    const float previewH = 380.0f;
+
+    const ComPtr<ID3D11ShaderResourceView> previewTex =
+        (texWhite.Get() != nullptr) ? texWhite : texPlayer;
+
+    // ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼èƒŒæ™¯æ ï¼ˆç™½ï¼‰
+    Graphics::DrawImage(
+        previewX,
+        previewY,
+        previewW,
+        previewH,
+        previewTex,
+        Color::White);
+
+    // åœ°é¢ã®é•·ã•ãŒç™½æ ï¼ˆpreviewWï¼‰å†…ã«åã¾ã‚‹ã‚ˆã†å€ç‡ã‚’è¨ˆç®—
+    const float baseWorldW = static_cast<float>(PuzzleConstants::WorldWidth);
+    const float baseWorldH = 720.0f;
+
+    // ãƒ¯ãƒ¼ãƒ«ãƒ‰æ¨ªå¹…ãŒç”»é¢å¹…ï¼ˆ1280ï¼‰ã‚ˆã‚Šå¤§ãã„å ´åˆã‚‚æ å†…ã«åã‚ã‚‹
+    const float denomW = (baseWorldW > static_cast<float>(PuzzleConstants::WindowWidth))
+        ? baseWorldW
+        : static_cast<float>(PuzzleConstants::WindowWidth);
+
+    const float scaleX = (denomW > 0.0f) ? (previewW / denomW) : 0.25f;
+    const float scaleY = (baseWorldH > 0.0f) ? (previewH / baseWorldH) : 0.25f;
+    const float previewScale = (scaleX < scaleY) ? scaleX : scaleY;
+
+    // åœ°é¢ãŒæ ã®ä¸‹å´ï¼ˆæ é«˜ã•ã®ç´„85%ä½ç½®ï¼‰ã«æ¥ã‚‹ã‚ˆã†ã«ç¸¦ã‚ªãƒ•ã‚»ãƒƒãƒˆã‚’èª¿æ•´
+    const float scaledH = baseWorldH * previewScale;
+    const float groundTargetOffset = (previewH - scaledH) * 0.85f;
+
+    StageDraw::StageView previewView;
+    previewView.offsetX = previewX;
+    previewView.offsetY = previewY + groundTargetOffset;
+    previewView.scale = previewScale;
+
+    const StageDraw::ActiveColors noActiveColors{};
+    StageDraw::DrawStage(
+        session.stageGrid,
+        previewTex,
+        session.stageStarCollected,
+        previewView,
+        noActiveColors);
+}
+
+void PuzzleScene::DrawBottomButtons()
+{
+    const float buttonY = 612.0f;
+    const float buttonH = 56.0f;
+    const float buttonW = 220.0f;
+    const float spacing = 28.0f;
+    const float startX = 56.0f;
+
+    const ComPtr<ID3D11ShaderResourceView> textures[3] = {
+        texSelect,
+        texAction,
+        texReset
+    };
+
+    const ColorF colors[3] = {
+        Color::Green,
+        Color::Blue,
+        Color::Magenta
+    };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const float x = startX + i * (buttonW + spacing);
+
+        if (isBottomButtonFocused && i == selectedButtonIndex)
+        {
+            Graphics::DrawRect(
+                x - 5.0f,
+                buttonY - 5.0f,
+                buttonW + 10.0f,
+                buttonH + 10.0f,
+                Color::Cyan);
+        }
+
+        Graphics::DrawImage(
+            x,
+            buttonY,
+            buttonW,
+            buttonH,
+            textures[i],
+            colors[i]);
+    }
+}
+
 void PuzzleScene::Draw()
 {
     StageSession& session = *m_session;
     PlacementSimulator& simulator = session.simulator;
 
+    // èƒŒæ™¯ã¨ã‚¹ã‚¿ãƒ¼æ•°è¡¨ç¤º
+    Graphics::DrawRect(
+        0.0f,
+        0.0f,
+        static_cast<float>(PuzzleConstants::WindowWidth),
+        720.0f,
+        ColorF(0.75f, 0.78f, 0.80f, 1.0f));
+
     StageDraw::DrawStarCount(session.CollectedStarCount());
 
-    // ƒXƒe[ƒWi“™”{jBƒpƒYƒ‹‰æ–Ê‚Å‚ÍF•t‚«ƒIƒuƒWƒFƒNƒg‚ÍŒõ‚ç‚¹‚È‚¢B
-    const StageDraw::StageView view{};
-    const StageDraw::ActiveColors noActiveColors{};
+    // å·¦ä¸Šï¼šã‚¢ã‚¯ã‚·ãƒ§ãƒ³ç”»é¢ã®ãƒãƒƒãƒ—ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
+    DrawStagePreview(session);
 
-    StageDraw::DrawStage(
-        session.stageGrid,
-        texWhite,
-        session.stageStarCollected,
-        view,
-        noActiveColors);
-
-    player.Draw(0.0f);
-
-    // ‰E‰º‚ÌƒuƒƒbƒN’u‚«ê
+    // å³ä¸‹ã®ãƒ–ãƒ­ãƒƒã‚¯ç½®ãå ´
     bo.Draw();
 
-    // ======================================
-    // ƒuƒƒbƒN’u‚«ê‚Ì‘I‘ğ’†˜g
-    // ======================================
-    if (simulator.IsSourceFocused())
+    // ãƒ–ãƒ­ãƒƒã‚¯ç½®ãå ´ã®é¸æŠä¸­æ 
+    if (!isBottomButtonFocused && simulator.IsSourceFocused())
     {
         const int sourceFocusIndex = simulator.GetSourceFocusIndex();
         const float sourceStartX = 950.0f;
@@ -165,9 +322,7 @@ void PuzzleScene::Draw()
             Color::White);
     }
 
-    // ======================================
-    // ƒpƒYƒ‹”Õ–Ê
-    // ======================================
+    // ãƒ‘ã‚ºãƒ«ç›¤é¢ï¼ˆå³ä¸Šï¼‰
     const float cellSize = PuzzleConstants::CellSize;
     const float cellSpacing = PuzzleConstants::CellSpacing;
     const float rightMargin = PuzzleConstants::RightMargin;
@@ -199,7 +354,7 @@ void PuzzleScene::Draw()
     const int heldIdx = simulator.GetHeldIndex();
     const std::vector<PlacedBlock>& blocks = simulator.GetBlocks();
 
-    // —ñ”Ô†
+    // åˆ—ç•ªå·
     for (int x = 0; x < GRID_WIDTH; ++x)
     {
         const float drawX =
@@ -214,7 +369,7 @@ void PuzzleScene::Draw()
             Color::White);
     }
 
-    // ŠeƒZƒ‹
+    // å„ã‚»ãƒ«
     for (int x = 0; x < GRID_WIDTH; x++)
     {
         for (int y = 0; y < GRID_HEIGHT; y++)
@@ -247,7 +402,6 @@ void PuzzleScene::Draw()
 
                 if (gimmickColor != FrameworkColor::None)
                 {
-                    // ŒÅ’èƒMƒ~ƒbƒNFF˜g{”’‚¢ƒ}ƒX
                     Graphics::DrawImage(
                         drawX - frameWidth,
                         drawY - frameWidth,
@@ -270,7 +424,8 @@ void PuzzleScene::Draw()
         }
     }
 
-    // ‘I‘ğ’†EˆÚ“®’†‚ÌƒuƒƒbƒN‚Ì˜g
+    // é¸æŠä¸­ãƒ»ç§»å‹•ä¸­ã®ãƒ–ãƒ­ãƒƒã‚¯ã®æ 
+    if (!isBottomButtonFocused)
     {
         const int targetIdx =
             (heldIdx != -1)
@@ -331,7 +486,7 @@ void PuzzleScene::Draw()
         }
     }
 
-    // ”Õ–Ê‚Ì‰ºFŠe—ñ‚ÌƒuƒƒbƒNFi‘S—ñ‚ğ”Z‚­•\¦j
+    // ç›¤é¢ã®ä¸‹ï¼šå„åˆ—ã®ãƒ–ãƒ­ãƒƒã‚¯è‰²ï¼ˆå…¨åˆ—ã‚’æ¿ƒãè¡¨ç¤ºï¼‰
     const float resultBarY =
         puzzleStartY +
         GRID_HEIGHT * (cellSize + cellSpacing) +
@@ -346,32 +501,39 @@ void PuzzleScene::Draw()
         cellSpacing,
         -1);
 
-    // ======================================
-    // ƒRƒ“ƒ\[ƒ‹‚Ö‚Ì”z’uó‘Ô•\¦iƒfƒoƒbƒO—pj
-    // ======================================
+    // ä¸‹éƒ¨3ãƒœã‚¿ãƒ³
+    DrawBottomButtons();
+
+    // ã‚³ãƒ³ã‚½ãƒ¼ãƒ«ã¸ã®é…ç½®çŠ¶æ…‹è¡¨ç¤ºï¼ˆãƒ‡ãƒãƒƒã‚°ç”¨ï¼‰
     if (needsRedraw)
     {
         system("cls");
 
-        std::cout << "=== yƒtƒF[ƒY: ƒpƒYƒ‹”z’uz ===\n";
+        std::cout << "=== ã€ãƒ•ã‚§ãƒ¼ã‚º: ãƒ‘ã‚ºãƒ«é…ç½®ã€‘ ===\n";
         simulator.DrawGrid();
 
-        if (heldIdx != -1)
+        if (isBottomButtonFocused)
         {
-            std::cout << "\nó‘Ô: yƒuƒƒbƒNˆÚ“®’†z "
-                "(ƒXƒy[ƒXƒL[‚Å”z’u)\n";
+            std::cout << "\nçŠ¶æ…‹: ã€ä¸‹éƒ¨ãƒœã‚¿ãƒ³é¸æŠä¸­ã€‘ "
+                "(A/Dã§é¸æŠ, Space/Enterã§æ±ºå®š, Tabã§æˆ»ã‚‹)\n";
+        }
+        else if (heldIdx != -1)
+        {
+            std::cout << "\nçŠ¶æ…‹: ã€ãƒ–ãƒ­ãƒƒã‚¯ç§»å‹•ä¸­ã€‘ "
+                "(ã‚¹ãƒšãƒ¼ã‚¹ã‚­ãƒ¼ã§é…ç½®)\n";
         }
         else
         {
-            std::cout << "\nó‘Ô: yƒuƒƒbƒN‘I‘ğ’†z "
-                "(W/A/S/D‚Å‘I‘ğ, ƒXƒy[ƒX‚Å’Í‚Ş)\n";
+            std::cout << "\nçŠ¶æ…‹: ã€ãƒ–ãƒ­ãƒƒã‚¯é¸æŠä¸­ã€‘ "
+                "(W/A/S/Dã§é¸æŠ, ã‚¹ãƒšãƒ¼ã‚¹ã§æ´ã‚€)\n";
         }
 
-        std::cout << "‘€ì: [W/A/S/D]ˆÚ“® "
-            "[Space]Œˆ’è/‰ğœ "
-            "[C]’u‚«ê‚É–ß‚· "
-            "[R]ƒŠƒZƒbƒg "
-            "[E]ƒAƒNƒVƒ‡ƒ“‰æ–Ê‚Ö\n";
+        std::cout << "æ“ä½œ: [W/A/S/D]ç§»å‹• "
+            "[Space]æ±ºå®š/è§£é™¤ "
+            "[C]ç½®ãå ´ã«æˆ»ã™ "
+            "[R]ãƒªã‚»ãƒƒãƒˆ "
+            "[Tab]ãƒœã‚¿ãƒ³åˆ‡æ›¿ "
+            "[E]ã‚¢ã‚¯ã‚·ãƒ§ãƒ³ç”»é¢ã¸\n";
 
         needsRedraw = false;
     }
