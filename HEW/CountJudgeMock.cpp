@@ -1,4 +1,4 @@
-#include "CountJudgeMock.h"
+Ôªø#include "CountJudgeMock.h"
 #include <iostream>
 
 CountJudgeMock::CountJudgeMock()
@@ -20,34 +20,33 @@ void CountJudgeMock::SetCompletedGrid(const BlockCell inputGrid[GRID_WIDTH][GRID
     }
 }
 
-void CountJudgeMock::EvaluateColumn(int tick) 
+void CountJudgeMock::EvaluateColumn(int tick)
 {
-    int targetColumn = tick - 1;
-    std::cout << "  [ÉeÉBÉbÉN " << tick << " ( " << tick << "óÒñ⁄ )]: ";
+    const int targetColumn = tick - 1;
+    lastJudgedColorCount = 0;
 
-    bool hasAnyBlock = false;
-    for (int y = 0; y < GRID_HEIGHT; y++) {
-        if (boardGrid[targetColumn][y].hasBlock) {
-            hasAnyBlock = true;
-            int colorId = (int)boardGrid[targetColumn][y].color;
+    if (targetColumn < 0 || targetColumn >= GRID_WIDTH)
+    {
+        return;
+    }
 
+    bool used[7] = {};   //FrameworkColor„ÅØNone„ÄúGreen„ÅÆ7Á®Æ
 
-            // switchï∂Ç≈Ç©Ç¢Çƒ
-            std::string colorName = "ïsñæ";
-            if (colorId == 1) colorName = "ê‘(1)";
-            else if (colorId == 2) colorName = "ê¬(2)";
-            else if (colorId == 3) colorName = "â©(3)";
-            else if (colorId == 4) colorName = "éá(4)";
-            else if (colorId == 5) colorName = "ûÚ(5)";
-            else if (colorId == 6) colorName = "óŒ(6)";
+    for (int y = 0; y < GRID_HEIGHT; y++)
+    {
+        if (!boardGrid[targetColumn][y].hasBlock) continue;
 
-            std::cout << "[çs" << (y + 1) << ": êFID=" << colorId << "(" << colorName << ")] ";
+        const FrameworkColor color = boardGrid[targetColumn][y].color;
+        const int id = static_cast<int>(color);
+
+        if (id < 0 || id >= 7 || used[id]) continue;
+        used[id] = true;
+
+        if (lastJudgedColorCount < MAX_JUDGED_COLORS)
+        {
+            lastJudgedColors[lastJudgedColorCount++] = color;
         }
     }
-    if (!hasAnyBlock) {
-        std::cout << "Ç»Çµ (ëSçsOFF)";
-    }
-    std::cout << "\n";
 }
 
 BlockCell CountJudgeMock::GetActiveCell(int y) const {

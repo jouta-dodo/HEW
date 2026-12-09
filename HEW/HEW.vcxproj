@@ -124,6 +124,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ActionInput.cpp" />
+    <ClCompile Include="ActionScene.cpp" />
     <ClCompile Include="Audio.cpp" />
     <ClCompile Include="BlockOperation.cpp" />
     <ClCompile Include="CountJudgeMock.cpp" />
@@ -135,13 +136,17 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="PlacementSimulator.cpp" />
     <ClCompile Include="Player.cpp" />
+    <ClCompile Include="PuzzleScene.cpp" />
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="Scene.cpp" />
+    <ClCompile Include="StageDraw.cpp" />
     <ClCompile Include="StageSelectScene.cpp" />
+    <ClCompile Include="StageSession.cpp" />
     <ClCompile Include="TickManager.cpp" />
     <ClCompile Include="TitleScene.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ActionScene.h" />
     <ClInclude Include="Audio.h" />
     <ClInclude Include="BlockData.h" />
     <ClInclude Include="BlockOperation.h" />
@@ -155,10 +160,13 @@
     <ClInclude Include="PlacementSimulator.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="PuzzleConstants.h" />
+    <ClInclude Include="PuzzleScene.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
+    <ClInclude Include="StageDraw.h" />
     <ClInclude Include="StageGrid.h" />
     <ClInclude Include="StageSelectScene.h" />
+    <ClInclude Include="StageSession.h" />
     <ClInclude Include="TickManager.h" />
     <ClInclude Include="TitleScene.h" />
   </ItemGroup>

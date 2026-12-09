@@ -1,5 +1,6 @@
 #include "StageSelectScene.h"
-#include "GameScene.h"
+#include "PuzzleScene.h"      //GameScene.h‚Ì‘ã‚í‚è
+#include "StageSession.h"     //’Ç‰Á
 #include "TitleScene.h"
 #include "PuzzleConstants.h"
 
@@ -152,7 +153,8 @@ void StageSelectScene::Update()
 
         if (isNearDoor && fIsPressed && !fWasPressed)
         {
-            SceneManager::ChangeScene(new GameScene(i));
+            SceneManager::ChangeScene(
+                new PuzzleScene(std::make_shared<StageSession>(i)));
             fWasPressed = fIsPressed;
             return;
         }

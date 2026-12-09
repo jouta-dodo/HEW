@@ -33,6 +33,8 @@ public:
 	static void Draw();
 private:
 	static std::unique_ptr<IScene>s_currentScene;
+	
+	static std::unique_ptr<IScene> s_nextScene;//’Ç‰Á
 
 	SceneManager() = delete;
 };

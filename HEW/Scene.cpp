@@ -1,19 +1,23 @@
 #include "Scene.h"
-std::unique_ptr<IScene>SceneManager::s_currentScene = nullptr;
+#include <utility>
+
+std::unique_ptr<IScene> SceneManager::s_currentScene = nullptr;
+std::unique_ptr<IScene> SceneManager::s_nextScene = nullptr;
 
 void SceneManager::ChangeScene(IScene* nextScene)
 {
-	s_currentScene.reset(nextScene);
-
-	//新しいシーンの初期化
-	if (s_currentScene)
-	{
-		s_currentScene->Init();
-	}
+	// 予約するだけ。入れ替えと Init は次の Update で行う。
+	s_nextScene.reset(nextScene);
 }
 
 void SceneManager::Update()
 {
+	if (s_nextScene)
+	{
+		s_currentScene = std::move(s_nextScene);
+		s_currentScene->Init();
+	}
+
 	if (s_currentScene)
 	{
 		s_currentScene->Update();
