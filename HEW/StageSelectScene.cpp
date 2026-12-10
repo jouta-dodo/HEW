@@ -4,6 +4,9 @@
 #include "TitleScene.h"
 #include "PuzzleConstants.h"
 
+// ワールド座標と画面座標を判定する補助関数。
+// プレイヤーやドアの矩形範囲が重なっているかを確認します。
+
 bool StageSelectScene::IsOverlapping(
     float x1,
     float y1,
@@ -32,8 +35,11 @@ void StageSelectScene::Init()
     saveData.Load();
 
     player.Init(texPlayer);
-    player.SetPos(200.0f, 550.0f);
+    player.SetPos(1280.0f, 720.0f);
+    player.SetVelocityY(0.0f);
+    player.SetGrounded(false);
     cameraX = 0.0f;
+    cameraY = 0.0f;
     fWasPressed = false;
     menuOpen = false;
     menuSelection = 0;
@@ -41,6 +47,9 @@ void StageSelectScene::Init()
     menuUpWasPressed = false;
     menuDownWasPressed = false;
     menuConfirmWasPressed = false;
+
+    // 初期プレイヤー位置は3200×2040マップの中央付近です。
+    // ドア座標へ移動する場合は、プレイヤーの中心ではなく左上座標を基準にします。
 }
 
 void StageSelectScene::Update()
@@ -100,40 +109,90 @@ void StageSelectScene::Update()
     menuUpWasPressed = false;
     menuDownWasPressed = false;
     menuConfirmWasPressed = false;
-    player.Update(PuzzleConstants::WorldWidth, 720.0f);
+
+    // 10.0fはステージセレクト専用のプレイヤー移動量です。
+    // 広いマップで移動しやすくするため、アクションステージの移動速度とは別管理です。
+    float moveX = 0.0f;
+    float moveY = 0.0f;
+
+    // カメラ追従:
+    // プレイヤー座標を画面中央へ置き、ワールドの端ではカメラを0または最大位置に固定します。
+
+    if ((GetAsyncKeyState('A') & 0x8000) != 0)
+    {
+        moveX -= 10.0f;
+    }
+    if ((GetAsyncKeyState('D') & 0x8000) != 0)
+    {
+        moveX += 10.0f;
+    }
+    if ((GetAsyncKeyState('W') & 0x8000) != 0)
+    {
+        moveY -= 10.0f;
+    }
+    if ((GetAsyncKeyState('S') & 0x8000) != 0)
+    {
+        moveY += 10.0f;
+    }
+
+    const float worldWidth = 3200.0f;
+    const float worldHeight = 2040.0f;
+
+    float playerX = player.GetX() + moveX;
+    float playerY = player.GetY() + moveY;
+
+    if (playerX < 0.0f)
+    {
+        playerX = 0.0f;
+    }
+    if (playerX > worldWidth - player.GetWidth())
+    {
+        playerX = worldWidth - player.GetWidth();
+    }
+    if (playerY < 0.0f)
+    {
+        playerY = 0.0f;
+    }
+    if (playerY > worldHeight - player.GetHeight())
+    {
+        playerY = worldHeight - player.GetHeight();
+    }
+
+    player.SetPos(playerX, playerY);
 
     cameraX = player.GetX() -
         PuzzleConstants::WindowWidth * 0.5f;
+    cameraY = player.GetY() - 360.0f;
 
     if (cameraX < 0.0f)
     {
         cameraX = 0.0f;
     }
-
-    const float maxCameraX =
-        PuzzleConstants::WorldWidth -
-        PuzzleConstants::WindowWidth;
-
-    if (cameraX > maxCameraX)
+    if (cameraX > worldWidth - PuzzleConstants::WindowWidth)
     {
-        cameraX = maxCameraX;
+        cameraX = worldWidth - PuzzleConstants::WindowWidth;
+    }
+    if (cameraY < 0.0f)
+    {
+        cameraY = 0.0f;
+    }
+    if (cameraY > worldHeight - 720.0f)
+    {
+        cameraY = worldHeight - 720.0f;
     }
 
     const bool fIsPressed =
+
         (GetAsyncKeyState('F') & 0x8000) != 0;
 
     playerNearDoor = false;
 
-    int unlockStars = 0;
-    for (int i = 0; i < DoorCount - 1; i++)
-    {
-        unlockStars += saveData.GetStageData(i).earnedStars;
-    }
-
+    // DoorCount個のドアを順番に確認します。
+    // iが0ならステージ1、iが29ならステージ30です。
+    // doorX[i] / doorY[i] を変更すると該当ステージのワールド位置が変わります。
     for (int i = 0; i < DoorCount; i++)
     {
-        const bool isUnlocked =
-            i < DoorCount - 1 || unlockStars >= 7;
+        const bool isUnlocked = true;
 
         if (!isUnlocked)
         {
@@ -229,68 +288,56 @@ void StageSelectScene::Draw()
             totalDigitSize,
             Color::White);
 
-        Graphics::DrawRect(
-            totalStarX + 34.0f,
-            totalStarY + 11.0f,
-            18.0f,
-            3.0f,
-            Color::White);
-        DrawDigit(
-            DoorCount * 3,
-            totalStarX + 60.0f,
-            totalStarY,
-            totalDigitSize,
-            Color::White);
-
-        Graphics::DrawImage(
-            -cameraX,
-            650.0f,
-            PuzzleConstants::WorldWidth,
-            70.0f,
-            texWhite,
-            ColorF(0.3f, 0.3f, 0.3f, 1.0f)
-        );
-
-        const ColorF doorColors[DoorCount] = {
+        const ColorF doorColors[6] = {
             Color::Red,
-            Color::Blue,
+            Color::Yellow,
             Color::Green,
-            Color::Yellow
+            Color::Cyan,
+            Color::Blue,
+            Color::Magenta
         };
 
-        int unlockStars = 0;
-        for (int i = 0; i < DoorCount - 1; i++)
-        {
-            unlockStars += saveData.GetStageData(i).earnedStars;
-        }
-
+        // 各ドアはワールド座標です。画面へ描画する際はcameraX / cameraYを引きます。
+        // i / 5で時計回りの列番号を求め、列ごとの色を選択します。
         for (int i = 0; i < DoorCount; i++)
         {
-            const bool isUnlocked =
-                i < DoorCount - 1 || unlockStars >= 7;
+            const int column = i / 5;
+
+            if (i == 0)
+            {
+                Graphics::DrawImage(
+                    -cameraX,
+                    1980.0f - cameraY,
+                    3200.0f,
+                    60.0f,
+                    texWhite,
+                    ColorF(0.12f, 0.12f, 0.12f, 1.0f));
+            }
 
             Graphics::DrawImage(
                 doorX[i] - cameraX,
-                doorY[i],
+                doorY[i] - cameraY,
                 doorWidth,
                 doorHeight,
                 texWhite,
-                isUnlocked
-                    ? doorColors[i]
-                    : ColorF(0.25f, 0.25f, 0.25f, 1.0f)
+                doorColors[column]
             );
 
-            const int earnedStars =
-                saveData.GetStageData(i).earnedStars;
-            (void)earnedStars;
             DrawDoorStars(
                 i,
                 doorX[i] - cameraX + doorWidth * 0.5f,
-                doorY[i] - 42.0f);
+                doorY[i] - cameraY - 42.0f);
+
+            DrawStageNumber(
+                i + 1,
+                doorX[i] - cameraX + doorWidth * 0.5f,
+                doorY[i] - cameraY + doorHeight + 6.0f,
+                0.0f,
+                Color::White);
         }
     }
 
-    player.Draw(cameraX);
+    player.Draw(cameraX, cameraY);
 
     if (playerNearDoor && texFKey.Get() != nullptr)
     {
@@ -298,7 +345,7 @@ void StageSelectScene::Draw()
         Graphics::DrawImage(
             player.GetX() - cameraX +
                 (player.GetWidth() - promptSize) * 0.5f,
-            player.GetY() - promptSize - 6.0f,
+            player.GetY() - cameraY - promptSize - 6.0f,
             promptSize,
             promptSize,
             texFKey,
@@ -357,6 +404,9 @@ void StageSelectScene::DrawDoorStars(
     float doorCenterX,
     float doorY)
 {
+    // stageIndexは0始まりです。
+    // 1番目: star1_action、2番目: star2_puzzle、3番目: star3_timeです。
+
     if (texWhite.Get() == nullptr)
     {
         return;
@@ -388,4 +438,26 @@ void StageSelectScene::DrawDoorStars(
                 ? Color::Yellow
                 : ColorF(0.28f, 0.28f, 0.28f, 1.0f));
     }
+}
+
+void StageSelectScene::DrawStageNumber(
+    int number,
+    float x,
+    float y,
+    float size,
+    const ColorF& color)
+{
+    // numberはステージ番号を1始まりで渡します。
+    // 例: i + 1を渡すとドア配列i番目にステージi+1が表示されます。
+
+    if (number < 10)
+    {
+        DrawDigit(number, x, y, size, color);
+        return;
+    }
+
+    const int tens = number / 10;
+    const int ones = number % 10;
+    DrawDigit(tens, x - size * 0.55f, y, size, color);
+    DrawDigit(ones, x + size * 0.55f, y, size, color);
 }

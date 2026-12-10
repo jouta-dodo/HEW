@@ -112,13 +112,13 @@ void Player::UpdateGravity(float screenWidth, float screenHeight)
 	}
 }
 
-void Player::Draw(float cameraX)
+void Player::Draw(float cameraX, float cameraY)
 {
 	if (m_texture.Get() != nullptr)
 	{
       Graphics::DrawImage(
 			m_x - cameraX,
-			m_y,
+			m_y - cameraY,
 			m_width,
 			m_height,
 			m_texture,

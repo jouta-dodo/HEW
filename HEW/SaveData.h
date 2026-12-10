@@ -19,7 +19,7 @@ private:
     std::string saveFileName = "saved_data\\savedata.csv"; ///< 保存先ファイル名（CSV形式）
     std::string legacySaveFileName = "savedata.txt"; ///< 従来の保存先ファイル名（テキスト形式）
     std::vector<StageSaveData> stageDataList;  ///< 全ステージ分のセーブデータリスト
-    const int maxStages = 10;                  ///< 管理する最大ステージ数
+    const int maxStages = 33;                  ///< 管理する最大ステージ数
 
 public:
     //コンストラクタ（最大ステージ数分のデータを初期化）
