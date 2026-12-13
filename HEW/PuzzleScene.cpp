@@ -165,10 +165,10 @@ void PuzzleScene::Update()
 void PuzzleScene::DrawStagePreview(const StageSession& session)
 {
     // プレビュー枠（左上）
-    const float previewX = 56.0f;
-    const float previewY = 104.0f;
-    const float previewW = 580.0f;
-    const float previewH = 380.0f;
+    const float previewX = 100.0f;
+    const float previewY = 40.0f;
+    const float previewW = 560.0f;
+    const float previewH = 315.0f;
 
     const ComPtr<ID3D11ShaderResourceView> previewTex =
         (texWhite.Get() != nullptr) ? texWhite : texPlayer;
@@ -191,8 +191,10 @@ void PuzzleScene::DrawStagePreview(const StageSession& session)
         ? baseWorldW
         : static_cast<float>(PuzzleConstants::WindowWidth);
 
-    const float scaleX = (denomW > 0.0f) ? (previewW / denomW) : 0.25f;
-    const float scaleY = (baseWorldH > 0.0f) ? (previewH / baseWorldH) : 0.25f;
+    const float scaleX = 7.0f / 16.0f;
+    //const float scaleX = (denomW > 0.0f) ? (previewW / denomW) : 0.25f;
+    const float scaleY = 7.0f / 16.0f;
+    //const float scaleY = (baseWorldH > 0.0f) ? (previewH / baseWorldH) : 0.25f;
     const float previewScale = (scaleX < scaleY) ? scaleX : scaleY;
 
     // 地面が枠の下側（枠高さの約85%位置）に来るように縦オフセットを調整
