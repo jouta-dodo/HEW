@@ -7,13 +7,16 @@
 // ==========================================
 namespace PuzzleConstants
 {
-	constexpr float CellSize = 65.0f;
+	constexpr float CellSize = 70.0f;
 	constexpr float CellSpacing = 6.0f;
-	constexpr float RightMargin = 25.0f;
+	constexpr float RightMargin = 100.0f;
 	constexpr float FrameWidth = 4.0f;
 	constexpr float WindowWidth = 1280.0f;
-   constexpr float WorldWidth = 2560.0f;
-	constexpr float PuzzleStartY = 40.0f;
+	constexpr float WorldWidth = 2560.0f;
+	constexpr float TotalPuzzleWidth = GRID_WIDTH * CellSize + (GRID_WIDTH - 1) * CellSpacing;
+	constexpr float TotalPuzzleHeight = GRID_HEIGHT * CellSize + (GRID_HEIGHT - 1) * CellSpacing;
+	constexpr float PuzzleStartX = WindowWidth - TotalPuzzleWidth - RightMargin;
+	constexpr float PuzzleStartY = 65.0f;
 
 	// ステージスターの位置とサイズ
 	constexpr float StageStarX = 300.0f;

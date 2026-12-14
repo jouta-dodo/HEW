@@ -172,17 +172,40 @@ public:
 	bool isSet = false;
 };
 
-//êFÇÃê›íË
-inline ColorF GetBlockColor(BlockType type)
+enum class blockplace
 {
-	switch (type)
+	up,
+	low
+};
+
+//êFÇÃê›íË
+inline ColorF GetBlockColor(BlockType type, blockplace place = blockplace::low)
+{
+	if (place == blockplace::low)
 	{
-	case BlockType::none:	return Color::White;
-	case BlockType::red:	return Color::Red;
-	case BlockType::blue:	return Color::Blue;
-	case BlockType::yellow:	return Color::Yellow;
-	case BlockType::black:	return Color::Black;
-	case BlockType::white:	return Color::White;
-	default:				return Color::White;
+		switch (type)
+		{
+		case BlockType::none:	return Color::White;
+		case BlockType::red:	return Color::Red;
+		case BlockType::blue:	return Color::Blue;
+		case BlockType::yellow:	return Color::Yellow;
+		case BlockType::black:	return Color::Black;
+		case BlockType::white:	return Color::White;
+		default:				return Color::White;
+		}
+	}
+	else
+	{
+		ColorF color = Color::White;
+		switch (type)
+		{
+		case BlockType::none:	return Color::White;
+		case BlockType::red:	color = Color::Red;		break;
+		case BlockType::blue:	color = Color::Blue;	break;
+		case BlockType::yellow:	color = Color::Yellow;	break;
+		default:				return Color::White;
+		}
+		color.a = 0.5f;
+		return color;
 	}
 }

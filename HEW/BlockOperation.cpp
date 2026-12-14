@@ -5,6 +5,7 @@
 #include"Game.h"
 #include"Scene.h"
 #include"TitleScene.h"
+#include "contents.h"
 
 void BlockOperation::Init(ComPtr<ID3D11ShaderResourceView> texture)
 {
@@ -267,13 +268,11 @@ void BlockOperation::Update()
 
 void BlockOperation::Draw()
 {
-    int startX = 950;
-	int startY = 250;
-	int space = 5;
+	float startX = DrawstartX;
+	float startY = DrawstartY;
+	int space = lowerSpace;
 	int drawX = 0;
 	int drawY = 0;
-
-	startY += 200;
 
 	for (int x = 0;x < lowerWidth;x++)
 	{
@@ -294,10 +293,20 @@ void BlockOperation::Draw()
 			{
 				blockType = static_cast<BlockType>(
 					blockdata.GetBlockData(y, x));
+
+				ColorF blockColor = GetBlockColor(blockType);
+				Graphics::DrawImage((float)drawX, (float)drawY, lowerBlockSize, lowerBlockSize, blocktexture, blockColor);
 			}
 
-			ColorF blockColor = GetBlockColor(blockType);
-			Graphics::DrawImage((float)drawX, (float)drawY, lowerBlockSize, lowerBlockSize, blocktexture, blockColor);
+			//ここに上に置いてるブロックを薄く表示する
+			if (!isSourceCell || !sourceBlockVisible[sourceIndex])
+			{
+				blockType = static_cast<BlockType>(
+					blockdata.GetBlockData(y, x));
+
+				ColorF unvisualblockColor = GetBlockColor(blockType, blockplace::up);
+				Graphics::DrawImage((float)drawX, (float)drawY, lowerBlockSize, lowerBlockSize, blocktexture, unvisualblockColor);
+			}
 		}
 	}
 
