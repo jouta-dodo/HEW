@@ -52,6 +52,7 @@ namespace StageDraw
         float offsetY = 0.0f;
         float scale = 1.0f;
         float cameraX = 0.0f;
+        float worldWidth = 0.0f;   // 地面を描く幅。0なら PuzzleConstants::WorldWidth
     };
 
     // 判定中の色。true の色の色付きオブジェクトが光る。

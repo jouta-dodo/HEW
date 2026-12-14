@@ -133,10 +133,15 @@ namespace StageDraw
             Color::Green);
 
         // ’n–Ê
+        const float groundWidth =
+            (view.worldWidth > 0.0f)
+            ? view.worldWidth
+            : PuzzleConstants::WorldWidth;
+
         Graphics::DrawImage(
             ScreenX(view, 0.0f),
             ScreenY(view, 650.0f),
-            PuzzleConstants::WorldWidth * s,
+            groundWidth * s,
             70.0f * s,
             texWhite,
             ColorF(0.3f, 0.3f, 0.3f, 1.0f));

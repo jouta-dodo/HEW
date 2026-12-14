@@ -164,11 +164,11 @@ void PuzzleScene::Update()
 
 void PuzzleScene::DrawStagePreview(const StageSession& session)
 {
-    // プレビュー枠（左上）
+    // プレビュー枠（左上）。ステージは16:9なので、枠も16:9にすると隙間なく収まる
     const float previewX = 56.0f;
     const float previewY = 104.0f;
-    const float previewW = 580.0f;
-    const float previewH = 380.0f;
+    const float previewW = 640.0f;
+    const float previewH = 360.0f;
 
     const ComPtr<ID3D11ShaderResourceView> previewTex =
         (texWhite.Get() != nullptr) ? texWhite : texPlayer;
@@ -182,27 +182,50 @@ void PuzzleScene::DrawStagePreview(const StageSession& session)
         previewTex,
         Color::White);
 
-    // 地面の長さが白枠（previewW）内に収まるよう倍率を計算
-    const float baseWorldW = static_cast<float>(PuzzleConstants::WorldWidth);
-    const float baseWorldH = 720.0f;
+    // ステージの実際の幅を求める（ActionSceneと同じ。壁の右端）
+    const StageGrid& grid = session.stageGrid;
+    const std::vector<StageGrid::Rect>& walls = grid.GetWalls();
 
-    // ワールド横幅が画面幅（1280）より大きい場合も枠内に収める
-    const float denomW = (baseWorldW > static_cast<float>(PuzzleConstants::WindowWidth))
-        ? baseWorldW
-        : static_cast<float>(PuzzleConstants::WindowWidth);
+    float stageW = 0.0f;
 
-    const float scaleX = (denomW > 0.0f) ? (previewW / denomW) : 0.25f;
-    const float scaleY = (baseWorldH > 0.0f) ? (previewH / baseWorldH) : 0.25f;
+    for (size_t i = 0; i < walls.size(); ++i)
+    {
+        const float wallRight =
+            grid.ToWorldX(walls[i].x) +
+            grid.ToWorldSize(walls[i].width);
+
+        if (wallRight > stageW)
+        {
+            stageW = wallRight;
+        }
+    }
+
+    if (walls.empty())
+    {
+        stageW = PuzzleConstants::WorldWidth;
+    }
+
+    // 画面より狭いステージは、画面幅にそろえる（アクション画面の見え方と同じ）
+    if (stageW < PuzzleConstants::WindowWidth)
+    {
+        stageW = PuzzleConstants::WindowWidth;
+    }
+
+    const float stageH = 720.0f;
+
+    // 枠にぴったり収まる倍率
+    const float scaleX = previewW / stageW;
+    const float scaleY = previewH / stageH;
     const float previewScale = (scaleX < scaleY) ? scaleX : scaleY;
 
-    // 地面が枠の下側（枠高さの約85%位置）に来るように縦オフセットを調整
-    const float scaledH = baseWorldH * previewScale;
-    const float groundTargetOffset = (previewH - scaledH) * 0.85f;
-
+    // 枠の中央に配置する
     StageDraw::StageView previewView;
-    previewView.offsetX = previewX;
-    previewView.offsetY = previewY + groundTargetOffset;
+    previewView.offsetX =
+        previewX + (previewW - stageW * previewScale) * 0.5f;
+    previewView.offsetY =
+        previewY + (previewH - stageH * previewScale) * 0.5f;
     previewView.scale = previewScale;
+    previewView.worldWidth = stageW;
 
     const StageDraw::ActiveColors noActiveColors{};
     StageDraw::DrawStage(

@@ -9,6 +9,35 @@
 #include <iostream>
 #include <utility>
 
+namespace
+{
+    // 色付きオブジェクトが、いま判定中の色かどうか。
+    bool IsTileActive(StageGrid::Tile tile, const CountJudgeMock& judge)
+    {
+        FrameworkColor target = FrameworkColor::None;
+
+        switch (tile)
+        {
+        case StageGrid::Tile::Red:    target = FrameworkColor::Red;    break;
+        case StageGrid::Tile::Blue:   target = FrameworkColor::Blue;   break;
+        case StageGrid::Tile::Yellow: target = FrameworkColor::Yellow; break;
+        case StageGrid::Tile::Purple: target = FrameworkColor::Purple; break;
+        default:
+            return false;
+        }
+
+        for (int i = 0; i < judge.GetLastJudgedColorCount(); ++i)
+        {
+            if (judge.GetLastJudgedColor(i) == target)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
 ActionScene::ActionScene(std::shared_ptr<StageSession> session)
     : m_session(std::move(session))
 {
@@ -17,6 +46,11 @@ ActionScene::ActionScene(std::shared_ptr<StageSession> session)
 void ActionScene::ResetPlayerToStart()
 {
     const StageGrid::Rect playerCell = m_session->stageGrid.GetPlayer();
+
+    // プレイヤーの大きさは、CSVのplayerの幅と高さ（マス数）で決める。
+    player.SetSize(
+        m_session->stageGrid.ToWorldSize(playerCell.width),
+        m_session->stageGrid.ToWorldSize(playerCell.height));
 
     player.SetPos(
         m_session->stageGrid.ToWorldX(playerCell.x),
@@ -68,9 +102,50 @@ void ActionScene::Update()
         return;
     }
 
+    
+
+    // 当たり判定になる足場を集める。
+    std::vector<Player::Solid> solids;
+
+    // 常にある足場（灰色の足場）
+    const std::vector<StageGrid::Rect>& platforms =
+        stageGrid.GetGroundPlatforms();
+
+    for (size_t i = 0; i < platforms.size(); ++i)
+    {
+        const StageGrid::Rect& p = platforms[i];
+
+        solids.push_back({
+            stageGrid.ToWorldX(p.x),
+            stageGrid.ToWorldY(p.y),
+            stageGrid.ToWorldSize(p.width),
+            stageGrid.ToWorldSize(p.height) });
+    }
+
+    // 判定中の色の足場だけが、乗れるようになる。
+    const std::vector<StageGrid::ColoredObject>& objects =
+        stageGrid.GetColoredObjects();
+
+    for (size_t i = 0; i < objects.size(); ++i)
+    {
+        const StageGrid::ColoredObject& object = objects[i];
+
+        if (!IsTileActive(object.tile, judgeSystem))
+        {
+            continue;
+        }
+
+        solids.push_back({
+            stageGrid.ToWorldX(object.bounds.x),
+            stageGrid.ToWorldY(object.bounds.y),
+            stageGrid.ToWorldSize(object.bounds.width),
+            stageGrid.ToWorldSize(object.bounds.height) });
+    }
+
     player.Update(
         PuzzleConstants::WindowWidth,
-        720.0f);
+        720.0f,
+        solids);
 
     // ======================================
     // カメラ
@@ -398,7 +473,7 @@ void ActionScene::DrawResultOverlay()
         panelY + 285.0f,
         52.0f,
         Color::White);
-
+    
     // スペースキー待機表示
     Graphics::DrawRect(
         panelX + 120.0f,

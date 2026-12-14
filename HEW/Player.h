@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 #include "Graphics.h"
 
 class Player
@@ -8,8 +9,19 @@ public:
 	~Player();
 
 	void Init(ComPtr<ID3D11ShaderResourceView> texture);
-	void Update(float screenWidth, float screenHeight);
-	void UpdateGravity(float screenWidth, float screenHeight);
+
+	// 当たり判定になる足場（左上の座標とサイズ。ワールド座標）。
+	struct Solid
+	{
+		float x, y, w, h;
+	};
+
+	// solids に足場を渡すと、その上に乗れる。渡さなければ地面だけ。
+	void Update(float screenWidth, float screenHeight,
+		const std::vector<Solid>& solids = std::vector<Solid>());
+	void UpdateGravity(float screenWidth, float screenHeight,
+		const std::vector<Solid>& solids = std::vector<Solid>());
+
     void Draw(float cameraX = 0.0f, float cameraY = 0.0f);
 	void Uninit();
 
@@ -44,6 +56,13 @@ private:
 	bool m_isGrounded;       // 接地フラグ
 	bool m_isDead;           // 死亡フラグ
 	bool m_spaceWasPressed;  // スペースキー入力保持
+
+	// 足場との当たり判定の補助。
+	bool OverlapsSolid(const Solid& s) const;
+	bool HasSupport(float groundY, const std::vector<Solid>& solids) const;
+	void ResolveHorizontal(float moveX, const std::vector<Solid>& solids);
+	void PushOutOfSolids(float groundY, const std::vector<Solid>& solids);
+	
 
 	ComPtr<ID3D11ShaderResourceView> m_texture; // プレイヤー用テクスチャ
 };

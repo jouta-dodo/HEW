@@ -27,7 +27,13 @@ int Graphics::s_screenHeight = 0;
 
 bool Graphics::Init(HWND hwnd, int width, int height)
 {
-	CoInitialize(nullptr);
+	HRESULT coHr = CoInitialize(nullptr);
+	if (FAILED(coHr))
+	{
+		MessageBox(nullptr, L"COM初期化失敗", L"原因特定", MB_OK);
+		return false;
+	}
+
 
 	s_screenWidth = width;
 	s_screenHeight = height;
@@ -124,7 +130,7 @@ bool Graphics::Init(HWND hwnd, int width, int height)
 	bd.ByteWidth = sizeof(Vertex) * 4;
 	bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
 	bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-	s_device->CreateBuffer(&bd, nullptr, &s_vertexBuffer);
+	hr = s_device->CreateBuffer(&bd, nullptr, &s_vertexBuffer);
 	if (FAILED(hr))
 	{
 		MessageBox(nullptr, L"頂点バッファの作成エラー", L"原因特定", MB_OK);
