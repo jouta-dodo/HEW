@@ -1,5 +1,6 @@
 #include "PlacementSimulator.h"
 #include "PlacementSimulator.h"
+#include "GimmickInformation.h"
 #include <iostream>
 #include <cmath>
 
@@ -11,18 +12,43 @@ PlacementSimulator::PlacementSimulator()
 {
     // テスト用ブロックは作らず、stage1.csvの6個の3×3ブロックを使用する。
     //固定ギミックと壁マップを初期化
-    for (int x = 0; x < GRID_WIDTH; x++)
-    {
-        for (int y = 0; y < GRID_HEIGHT; y++)
-        {
-            stageFixedGimmickMap[x][y] = FrameworkColor::None;
-            stageWallMap[x][y] = false;
-        }
-    }
+    GimmickInfomation gimmickData;
+    gimmickData.StageGimmickData(1);
 
     // 固定ギミック・壁の配置のエリア
-    stageFixedGimmickMap[2][2] = FrameworkColor::Blue; //青ギミック
-    stageWallMap[4][1] = true;                         //1マスの壁
+    for (int x = 0;x < GRID_WIDTH;x++)
+    {
+        for (int y = 0;y < GRID_HEIGHT;y++)
+        {
+            switch (gimmickData.GetGimmickInfo(x, y))
+            {
+            case GimmickInfomation::GimmickType::none:
+                stageFixedGimmickMap[x][y] = FrameworkColor::None;
+                stageWallMap[x][y] = false;
+                break;
+            case GimmickInfomation::GimmickType::red:
+                stageFixedGimmickMap[x][y] = FrameworkColor::Red;
+                stageWallMap[x][y] = false;
+                break;
+            case GimmickInfomation::GimmickType::blue:
+                stageFixedGimmickMap[x][y] = FrameworkColor::Blue;
+                stageWallMap[x][y] = false;
+                break;
+            case GimmickInfomation::GimmickType::yellow:
+                stageFixedGimmickMap[x][y] = FrameworkColor::Yellow;
+                stageWallMap[x][y] = false;
+                break;
+            case GimmickInfomation::GimmickType::wall:
+                stageFixedGimmickMap[x][y] = FrameworkColor::None;
+                stageWallMap[x][y] = true;
+                break;
+            default:
+                stageFixedGimmickMap[x][y] = FrameworkColor::None;
+                stageWallMap[x][y] = false;
+                break;
+            }
+        }
+    }
 
     CSVLoad csvData;
     csvData.LoadBlockCSV("assets/stage1.csv");
