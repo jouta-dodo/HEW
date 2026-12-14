@@ -8,12 +8,14 @@
 #include <cstdlib>
 #include <iostream>
 #include <utility>
+#include <cmath>
 
 namespace
 {
     // 色付きオブジェクトが、いま判定中の色かどうか。
     bool IsTileActive(StageGrid::Tile tile, const CountJudgeMock& judge)
     {
+
         FrameworkColor target = FrameworkColor::None;
 
         switch (tile)
@@ -35,6 +37,41 @@ namespace
         }
 
         return false;
+    }
+
+    // 左右が丸いたて長のカプセルを描く
+    void DrawCapsule(float x, float y, float w, float h, const ColorF& color)
+    {
+        const float r = w * 0.5f;
+
+        Graphics::DrawRect(x, y + r, w, h - r * 2.0f, color);
+
+        const int rows = static_cast<int>(r);
+
+        for (int i = 0; i < rows; ++i)
+        {
+            const float dy = r - (i + 0.5f);
+            const float half = std::sqrt(r * r - dy * dy);
+
+            Graphics::DrawRect(x + r - half, y + i, half * 2.0f, 1.0f, color);
+            Graphics::DrawRect(
+                x + r - half, y + h - 1.0f - i, half * 2.0f, 1.0f, color);
+        }
+    }
+
+    // 左向きの三角形を描く（左端の中央が頂点）
+    void DrawLeftTriangle(
+        float x, float y, float w, float h, const ColorF& color)
+    {
+        const int rows = static_cast<int>(h);
+
+        for (int i = 0; i < rows; ++i)
+        {
+            const float t = (i + 0.5f) / h;
+            const float k = 1.0f - std::fabs(t * 2.0f - 1.0f);
+
+            Graphics::DrawRect(x + w * (1.0f - k), y + i, w * k, 1.0f, color);
+        }
     }
 }
 
@@ -64,7 +101,7 @@ void ActionScene::Init()
 {
     std::cout << " アクション画面初期化 \n";
 
-    texPlayer = Graphics::LoadTexture(L"assets\\ui.png");
+    texPlayer = Graphics::LoadTexture(L"assets\\tama.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
 
     player.Init(texPlayer);
@@ -276,7 +313,32 @@ void ActionScene::Draw()
 {
     StageSession& session = *m_session;
 
-    StageDraw::DrawStarCount(session.CollectedStarCount());
+    // ======================================
+    // 画面の配置（1280x720の座標）
+    // ======================================
+    const float screenW = PuzzleConstants::WindowWidth;
+    const float screenH = 720.0f;
+
+    // ゲーム画面の白い枠
+    const float frameX = 138.0f;
+    const float frameY = 150.0f;
+    const float frameW = 984.0f;
+    const float frameH = 522.0f;
+
+    // ステージ全体を、枠の高さに合わせて縮小する
+    const float stageScale = frameH / 720.0f;
+
+    // 上の再生バーと、列の色ブロック
+    const float barX = 150.0f;
+    const float barY = 15.0f;
+    const float barW = 980.0f;
+    const float barH = 28.0f;
+    const float barInset = 5.0f;
+
+    const float boxSpacing = 27.0f;
+    const float boxWidth =
+        (barW - (GRID_WIDTH - 1) * boxSpacing) / GRID_WIDTH;
+    const float boxY = 55.0f;
 
     // ======================================
     // 判定中の色
@@ -311,22 +373,20 @@ void ActionScene::Draw()
     }
 
     // ======================================
-    // ステージとプレイヤー
+    // 背景
     // ======================================
-    StageDraw::StageView view;
-    view.cameraX = cameraX;
-
-    StageDraw::DrawStage(
-        session.stageGrid,
-        texWhite,
-        session.stageStarCollected,
-        view,
-        active);
-
-    player.Draw(cameraX);
+    Graphics::DrawRect(
+        0.0f, 0.0f, screenW, screenH,
+        ColorF(0.22f, 0.22f, 0.22f, 1.0f));
 
     // ======================================
-    // 上部の再生バーと判定ブロック
+    // 左：戻るボタン（いまは表示だけ。操作はQキー）
+    // ======================================
+    DrawCapsule(39.0f, 192.0f, 66.0f, 335.0f, Color::White);
+    DrawLeftTriangle(48.0f, 332.0f, 48.0f, 56.0f, Color::Black);
+
+    // ======================================
+    // 上：再生バーと、列の色ブロック
     // ======================================
     const ComPtr<ID3D11ShaderResourceView> baseTex =
         (texWhite.Get() != nullptr)
@@ -338,24 +398,18 @@ void ActionScene::Draw()
 
     const int currentTick = tickManager.GetCurrentTick();
 
-    const float barMargin = 160.0f;   // 左右の余白
-    const float barWidth =
-        PuzzleConstants::WindowWidth - barMargin * 2.0f;
-    const float barHeight = 8.0f;
-    const float barX = barMargin;
-    const float barY = 10.0f;
+    Graphics::DrawRect(barX, barY, barW, barH, Color::White);
 
-    const float boxSpacing = 6.0f;
-    const float boxWidth =
-        (barWidth - (GRID_WIDTH - 1) * boxSpacing) / GRID_WIDTH;
-    const float boxY = barY + barHeight + 6.0f;
+    const float progress = tickManager.GetProgress();
+    const float progressPosition =
+        (currentTick - 1 + progress) / GRID_WIDTH;
 
     Graphics::DrawRect(
-        barX,
-        barY,
-        barWidth,
-        barHeight,
-        Color::White);
+        barX + barInset,
+        barY + barInset,
+        (barW - barInset * 2.0f) * progressPosition,
+        barH - barInset * 2.0f,
+        Color::Black);
 
     // 判定中の列以外は薄く描く
     StageDraw::DrawColumnColors(
@@ -365,20 +419,60 @@ void ActionScene::Draw()
         boxY,
         boxWidth,
         boxSpacing,
-        currentTick - 1);
+        currentTick - 1,
+        22.0f,
+        7.0f);
 
-    const float progress = tickManager.GetProgress();
-    const float progressPosition =
-        (currentTick - 1 + progress) / GRID_WIDTH;
-    const float progressX =
-        barX + barWidth * progressPosition;
+    // ======================================
+    // 中央：ゲーム画面（白い枠の中に、ステージ全体を縮小して描く）
+    // ======================================
+    Graphics::DrawRect(frameX, frameY, frameW, frameH, Color::White);
 
-    Graphics::DrawRect(
-        barX,
-        barY,
-        progressX - barX,
-        barHeight,
-        Color::Black);
+    StageDraw::StageView view;
+    view.offsetX = frameX;
+    view.offsetY = frameY;
+    view.scale = stageScale;
+    view.worldWidth = frameW / stageScale;
+
+    StageDraw::DrawStage(
+        session.stageGrid,
+        texWhite,
+        session.stageStarCollected,
+        view,
+        active);
+
+    if (texPlayer.Get() != nullptr)
+    {
+        Graphics::DrawImage(
+            frameX + player.GetX() * stageScale,
+            frameY + player.GetY() * stageScale,
+            player.GetWidth() * stageScale,
+            player.GetHeight() * stageScale,
+            texPlayer,
+            Color::White);
+    }
+
+    // ======================================
+    // 右：スター3種類の取得状況（上から スター1・2・3）
+    // 仮の四角。画像ができたらDrawImageに差し替える
+    // ======================================
+    const bool starOn[3] = {
+        session.stageStarCollected,
+        session.clearStarCollected,
+        session.tickStarCollected
+    };
+
+    const float starSize = 90.0f;
+    const float starX = 1209.0f - starSize * 0.5f;
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const float starY = 359.0f + (i - 1) * 131.5f - starSize * 0.5f;
+
+        Graphics::DrawRect(
+            starX, starY, starSize, starSize,
+            starOn[i] ? Color::Yellow : ColorF(0.30f, 0.30f, 0.30f, 1.0f));
+    }
 
     // リザルトは一番手前に描く
     if (resultShown)

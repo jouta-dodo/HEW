@@ -26,9 +26,9 @@ class StageGrid
 public:
     // ステージ管理用の1マスの大きさ。
     // パズル用のグリッドとは別の座標系として扱う。
-    static const int CellSize = 50;
-    static const int Width = 52;
-    static const int Height = 14;
+        static const int CellSize = 25;
+    static const int Width = 104;
+    static const int Height = 28;
 
     struct Rect
     {
@@ -68,32 +68,28 @@ public:
             Width * Height,
             Tile::Empty);
 
-        // 現在のステージの地面は、画面座標Y=650に配置する。ここは基本の地面でどのステージでの共通。
+        // 地面は Y=650（26行目）
         for (int x = 0; x < Width; ++x)
         {
-            SetTile(x, 13, Tile::Ground);
+            SetTile(x, 26, Tile::Ground);
         }
 
-        //現在の配置をマス目へ登録する。
-        //m_player = { 11, 11, 2, 2 };
-        //m_goal = { 1, 12, 2, 2 };
-        //m_star = { 6, 12, 1, 1 };
+        m_player = { 2, 22, 4, 4 };
+        m_goal = { 6, 8, 6, 6 };
+        m_star = { 39, 12, 3, 3 };
 
-        //地面以外の足場オブジェクト、このステージは紫の左側にある足場。
         m_groundPlatforms.clear();
-        m_groundPlatforms.push_back({ 0, 7, 6, 1 });
+        m_groundPlatforms.push_back({ 0, 14, 15, 3 });
 
-        // PC画面内に収まるステージ右端の壁。
         m_walls.clear();
-        m_walls.push_back({ 24, 0, 1, 13 });
+        m_walls.push_back({ 48, 0, 2, 26 });
 
-        // 色付きオブジェクトもステージグリッドで管理する。
         m_objects.clear();
-        m_objects.push_back({ { 9, 9, 4, 4 }, Tile::Yellow });
-        m_objects.push_back({ { 4, 12, 3, 1 }, Tile::Red });
-        m_objects.push_back({ { 11, 11, 4, 2 }, Tile::Red });
-        m_objects.push_back({ { 8, 11, 2, 2 }, Tile::Blue });
-        m_objects.push_back({ { 6, 7, 3, 1 }, Tile::Purple });
+        m_objects.push_back({ { 15, 14, 9, 3 }, Tile::Purple });
+        m_objects.push_back({ { 24, 17, 12, 9 }, Tile::Yellow });
+        m_objects.push_back({ { 18, 20, 12, 6 }, Tile::Blue });
+        m_objects.push_back({ { 30, 20, 12, 6 }, Tile::Red });
+        m_objects.push_back({ { 9, 23, 9, 3 }, Tile::Red });
     }
 
     bool LoadLayoutCSV(const char* filename)

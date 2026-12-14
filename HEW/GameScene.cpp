@@ -184,7 +184,7 @@ void GameScene::Init()
         stageGrid.Initialize();
     }
 
-    texPlayer = Graphics::LoadTexture(L"assets\\ui.png");
+    texPlayer = Graphics::LoadTexture(L"assets\\tama.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
 
     player.Init(texPlayer);

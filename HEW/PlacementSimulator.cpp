@@ -21,7 +21,7 @@ PlacementSimulator::PlacementSimulator()
     }
 
     // 固定ギミック・壁の配置のエリア
-    stageFixedGimmickMap[2][2] = FrameworkColor::Blue; //青ギミック
+    stageFixedGimmickMap[2][2] = FrameworkColor::Red; //青ギミック
     stageWallMap[4][1] = true;                         //1マスの壁
 
     CSVLoad csvData;

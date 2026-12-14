@@ -99,5 +99,7 @@ namespace StageDraw
         float startY,
         float boxWidth,
         float spacing,
-        int activeColumn);
+        int activeColumn,
+        float boxHeight = 0.0f,
+        float rowGap = 2.0f);
 }

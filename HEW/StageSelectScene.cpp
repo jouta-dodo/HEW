@@ -27,15 +27,47 @@ void StageSelectScene::Init()
 {
     std::cout << "=== ステージセレクト初期化 ===\n";
 
-    texPlayer = Graphics::LoadTexture(L"assets\\ui.png");
+    texPlayer = Graphics::LoadTexture(L"assets\\tama.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
     texFKey = Graphics::LoadTexture(L"assets\\F_key_01.png");
     texGameReturn = Graphics::LoadTexture(L"assets\\Game_Modoru.png");
     texTitleReturn = Graphics::LoadTexture(L"assets\\Title_Modoru.png");
     saveData.Load();
 
+    // ======================================
+// ドアの配置：デバッグ用の横並び
+// 色ごとの5個を、横一列に並べる（左から順にステージ番号が増える）。
+// 各色の3番目のドアは、元の6方向配置の位置のまま動かさない。
+// false にすると、ヘッダーに書いた元の6方向配置に戻る。
+// ======================================
+    const bool useRowLayout = true;
+
+    if (useRowLayout)
+    {
+        // 色ごとの、3番目のドアの左上の座標（赤・黄・緑・水色・青・ピンクの順）
+        const float armX[6] = { 1600.0f, 2163.0f, 2163.0f, 1600.0f, 1037.0f, 1037.0f };
+        const float armY[6] = { 370.0f, 695.0f, 1345.0f, 1670.0f, 1345.0f, 695.0f };
+
+        // ドアの左端どうしの間隔
+        const float doorPitch = 160.0f;
+
+        for (int i = 0; i < DoorCount; ++i)
+        {
+            const int arm = i / 5;
+            const int slot = i % 5;
+
+            if (arm >= 6)
+            {
+                break;
+            }
+
+            doorX[i] = armX[arm] + (slot - 2) * doorPitch;
+            doorY[i] = armY[arm];
+        }
+    }
+
     player.Init(texPlayer);
-    player.SetPos(1280.0f, 720.0f);
+    player.SetPos(1550.0f, 970.0f);
     player.SetVelocityY(0.0f);
     player.SetGrounded(false);
     cameraX = 0.0f;

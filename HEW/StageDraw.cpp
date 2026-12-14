@@ -239,10 +239,15 @@ namespace StageDraw
         float startY,
         float boxWidth,
         float spacing,
-        int activeColumn)
+        int activeColumn,
+        float boxHeight,
+        float rowGap)
+    
     {
         const float subBoxHeight =
-            PuzzleConstants::CellSize / 3.0f - 2.0f;
+            (boxHeight > 0.0f)
+            ? boxHeight
+            : PuzzleConstants::CellSize / 3.0f - 2.0f;
 
         for (int x = 0; x < GRID_WIDTH; ++x)
         {
@@ -288,7 +293,7 @@ namespace StageDraw
                     drawX,
                     startY,
                     boxWidth,
-                    18.0f,
+                    (boxHeight > 0.0f) ? boxHeight : 18.0f,
                     tex,
                     emptyColor);
                 continue;
@@ -305,7 +310,7 @@ namespace StageDraw
 
                 Graphics::DrawImage(
                     drawX,
-                    startY + i * (subBoxHeight + 2.0f),
+                    startY + i * (subBoxHeight + rowGap),
                     boxWidth,
                     subBoxHeight,
                     tex,

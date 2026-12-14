@@ -28,7 +28,7 @@ void PuzzleScene::Init()
 {
     std::cout << " パズル画面初期化 \n";
 
-    texPlayer = Graphics::LoadTexture(L"assets\\ui.png");
+    texPlayer = Graphics::LoadTexture(L"assets\\tama.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
     texSelect = Graphics::LoadTexture(L"assets\\siroiro.png");
     texAction = Graphics::LoadTexture(L"assets\\siroiro.png");
