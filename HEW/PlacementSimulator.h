@@ -17,6 +17,9 @@ struct PlacedBlock {
 
 class PlacementSimulator {
 private:
+    int SelectedOption = 0;
+    bool isPressedEnter = false;
+
     std::vector<PlacedBlock> blocks;
     // CSVから取得したブロック。sourceAvailableがtrueの間は右下に表示される。
     std::vector<PlacedBlock> sourceBlocks;
@@ -45,6 +48,11 @@ public:
     bool ReturnHeldBlockToSource();
     bool UpdateInput()
     {
+        isPressedEnter = false;
+        if (Input::IsKeyPressed(Key::Enter))
+        {
+            isPressedEnter = true;
+        }
         bool moved = false;
         bool hasDirectionalInput =
             Input::IsKeyHeld(Key::W) ||
@@ -56,7 +64,7 @@ public:
             Input::IsKeyHeld(Key::Left) ||
             Input::IsKeyHeld(Key::Right);
 
-        if (!hasDirectionalInput)
+        if (!hasDirectionalInput && !isPressedEnter)
         {
             inputRepeatCounter = 0;
             return false;
@@ -124,6 +132,11 @@ public:
             moved = true;
         }
 
+        if (isPressedEnter == true)
+        {
+            MoveSelection(0, 0);
+        }
+
         return moved;
     }
     void ResetBlocks();
@@ -157,4 +170,38 @@ public:
         }
         return true;
     }
+
+    enum class SelectPhase
+    {
+        upperSelect,
+        lowerSelect,
+        buttonSelect
+    };
+
+    enum class SelectedButtonType
+    {
+        none,
+        Reset,
+        Action,
+        StageSelect
+    };
+
+    //GameSceneで呼び出すゲッター
+    //今のフェーズを呼び出す
+    SelectPhase GetSelectPhase() const { return select; }
+    //どのボタンを押したのか
+    SelectedButtonType GetSelectedButtonType() const { return type; }
+    //Drawの時に選ばれてるボタンにハイライトをつけるのにつかう
+    int GetSelectedOption() const { return SelectedOption; }
+    //呼び出した後にButtonTypeをnoneにして一回だけ呼び出されるようにする
+    void SetSelectOptionNone() { type = SelectedButtonType::none; }
+    void SetSelectPhase() 
+    {
+        focusIsSource = true;
+        select = SelectPhase::lowerSelect; 
+    }
+
+    private:
+        SelectPhase select = SelectPhase::lowerSelect;
+        SelectedButtonType type = SelectedButtonType::none;
 };

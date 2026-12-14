@@ -78,6 +78,22 @@ void PuzzleScene::Update()
         needsRedraw = true;
     }
 
+    bool oldisBottomButtonFocused = isBottomButtonFocused;    
+
+    if (simulator.GetSelectPhase() == PlacementSimulator::SelectPhase::buttonSelect)
+    {
+        isBottomButtonFocused = true;
+    }
+    else
+    {
+        isBottomButtonFocused = false;
+    }
+
+    if (oldisBottomButtonFocused != isBottomButtonFocused)
+    {
+        needsRedraw = true;
+    }
+
     bool puzzleUpdated = false;
 
     if (isBottomButtonFocused)
@@ -92,6 +108,12 @@ void PuzzleScene::Update()
 
         if (Input::IsKeyPressed(Key::D) || Input::IsKeyPressed(Key::Right))
         {
+            if (selectedButtonIndex == 2)
+            {
+                simulator.SetSelectPhase();
+                isBottomButtonFocused = false;
+                selectedButtonIndex = 1;
+            }
             selectedButtonIndex =
                 (selectedButtonIndex + 1) %
                 static_cast<int>(BottomButton::Count);
@@ -166,7 +188,7 @@ void PuzzleScene::DrawStagePreview(const StageSession& session)
 {
     // プレビュー枠（左上）
     const float previewX = 100.0f;
-    const float previewY = 40.0f;
+    const float previewY = 80.0f;
     const float previewW = 560.0f;
     const float previewH = 315.0f;
 
@@ -217,11 +239,11 @@ void PuzzleScene::DrawStagePreview(const StageSession& session)
 
 void PuzzleScene::DrawBottomButtons()
 {
+    const float startX  = 100.0f;
     const float buttonY = 612.0f;
+    const float buttonW = 170.0f;   //上のプレビュー画面の幅とそろえる
     const float buttonH = 56.0f;
-    const float buttonW = 220.0f;
-    const float spacing = 28.0f;
-    const float startX = 56.0f;
+    const float spacing = 25.0f;
 
     const ComPtr<ID3D11ShaderResourceView> textures[3] = {
         texSelect,
@@ -277,6 +299,10 @@ void PuzzleScene::Draw()
     // 左上：アクション画面のマッププレビュー
     DrawStagePreview(session);
 
+    //右下の画面の後ろの白背景
+    Graphics::DrawImage(DrawstartX - 20.0f, DrawstartY - 20.0f,
+        PuzzleConstants::TotalPuzzleWidth + 40.0f, TotalLowerHeight + 40.0f, texWhite);
+
     // 右下のブロック置き場
     bo.Draw();
 
@@ -284,10 +310,10 @@ void PuzzleScene::Draw()
     if (!isBottomButtonFocused && simulator.IsSourceFocused())
     {
         const int sourceFocusIndex = simulator.GetSourceFocusIndex();
-        const float sourceStartX = 950.0f;
-        const float sourceStartY = 450.0f;
-        const float sourceCellSize = 22.0f;
-        const float sourceCellSpacing = 5.0f;
+        const float sourceStartX = DrawstartX;
+        const float sourceStartY = DrawstartY;
+        const float sourceCellSize = lowerBlockSize;
+        const float sourceCellSpacing = lowerSpace;
         const float sourceBlockSize =
             sourceCellSize * 3.0f + sourceCellSpacing * 2.0f;
         const float sourceX =
@@ -303,25 +329,25 @@ void PuzzleScene::Draw()
             sourceY - sourceFrameWidth,
             sourceBlockSize + sourceFrameWidth * 2.0f,
             sourceFrameWidth,
-            Color::White);
+            Color::Black);
         Graphics::DrawRect(
             sourceX - sourceFrameWidth,
             sourceY + sourceBlockSize,
             sourceBlockSize + sourceFrameWidth * 2.0f,
             sourceFrameWidth,
-            Color::White);
+            Color::Black);
         Graphics::DrawRect(
             sourceX - sourceFrameWidth,
             sourceY,
             sourceFrameWidth,
             sourceBlockSize,
-            Color::White);
+            Color::Black);
         Graphics::DrawRect(
             sourceX + sourceBlockSize,
             sourceY,
             sourceFrameWidth,
             sourceBlockSize,
-            Color::White);
+            Color::Black);
     }
 
     // パズル盤面（右上）
@@ -356,6 +382,10 @@ void PuzzleScene::Draw()
     const int heldIdx = simulator.GetHeldIndex();
     const std::vector<PlacedBlock>& blocks = simulator.GetBlocks();
 
+    //右上の画面の後ろの白背景
+    Graphics::DrawImage(puzzleStartX - 20.0f, 20.0f,
+        PuzzleConstants::TotalPuzzleWidth + 40.0f, PuzzleConstants::TotalPuzzleHeight + 140.0f, texWhite);
+
     // 列番号
     for (int x = 0; x < GRID_WIDTH; ++x)
     {
@@ -368,7 +398,7 @@ void PuzzleScene::Draw()
             drawX + cellSize * 0.35f,
             puzzleStartY - 30.0f,
             20.0f,
-            Color::White);
+            Color::Black);
     }
 
     // 各セル
@@ -468,7 +498,7 @@ void PuzzleScene::Draw()
                     const ColorF frameColor =
                         (heldIdx != -1)
                         ? Color::Orange
-                        : Color::White;
+                        : Color::Black;
 
                     Graphics::DrawImage(
                         drawX - frameWidth,

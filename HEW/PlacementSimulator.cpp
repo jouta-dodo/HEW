@@ -85,6 +85,7 @@ bool PlacementSimulator::ReturnHeldBlockToSource()
     focusedBlockIndex = -1;
     heldBlockIndex = -1;
     focusIsSource = true;
+    select = SelectPhase::lowerSelect;
     return true;
 }
 
@@ -92,86 +93,177 @@ void PlacementSimulator::MoveSelection(int dx, int dy)
 {
     int currentX = 0;
     int currentY = 0;
-
-    if (focusIsSource)
-    {
-        currentX = (sourceFocusIndex % 3) * 4 + 1;
-        currentY = 4 + (sourceFocusIndex / 3) * 4 + 1;
-    }
-    else if (focusedBlockIndex >= 0 &&
-        focusedBlockIndex < static_cast<int>(blocks.size()))
-    {
-        currentX = blocks[focusedBlockIndex].x + 1;
-        currentY = blocks[focusedBlockIndex].y + 1;
-    }
-    else
-    {
-        focusIsSource = true;
-        sourceFocusIndex = 0;
-        return;
-    }
-
-    int nextIndex = -1;
+    int uppernextIndex = -1;
+    int lowernextIndex = -1;
     bool nextIsSource = false;
     double minDistance = 9999.0;
 
-    for (size_t i = 0; i < blocks.size(); i++)
+    switch (select)
     {
-        int candidateX = blocks[i].x + 1;
-        int candidateY = blocks[i].y + 1;
-        int diffX = candidateX - currentX;
-        int diffY = candidateY - currentY;
+    case SelectPhase::lowerSelect:
 
-        if ((dx != 0 && diffX * dx <= 0) ||
-            (dy != 0 && diffY * dy <= 0))
+        currentX = (sourceFocusIndex % 3) * 4 + 1;
+        currentY = 4 + (sourceFocusIndex / 3) * 4 + 1;
+
+        for (size_t i = 0; i < sourceBlocks.size(); i++)
         {
-            continue;
+            //if (!sourceAvailable[i]) continue;
+
+            int candidateX = static_cast<int>(i % 3) * 4 + 1;
+            int candidateY = 4 + static_cast<int>(i / 3) * 4 + 1;
+            int diffX = candidateX - currentX;
+            int diffY = candidateY - currentY;
+
+            if ((dx != 0 && diffX * dx <= 0) ||
+                (dy != 0 && diffY * dy <= 0))
+            {
+                continue;
+            }
+
+            double distance = std::abs(diffX) + std::abs(diffY);
+            if (distance < minDistance)
+            {
+                minDistance = distance;
+                lowernextIndex = static_cast<int>(i);
+                nextIsSource = true;
+            }
         }
 
-        double distance = std::abs(diffX) + std::abs(diffY);
-        if (distance < minDistance)
+        if (lowernextIndex == -1)
         {
-            minDistance = distance;
-            nextIndex = static_cast<int>(i);
-            nextIsSource = false;
-        }
-    }
-
-    for (size_t i = 0; i < sourceBlocks.size(); i++)
-    {
-        if (!sourceAvailable[i]) continue;
-
-        int candidateX = static_cast<int>(i % 3) * 4 + 1;
-        int candidateY = 4 + static_cast<int>(i / 3) * 4 + 1;
-        int diffX = candidateX - currentX;
-        int diffY = candidateY - currentY;
-
-        if ((dx != 0 && diffX * dx <= 0) ||
-            (dy != 0 && diffY * dy <= 0))
-        {
-            continue;
+            if (dy == -1 && !blocks.empty())
+            {
+                select = SelectPhase::upperSelect;
+                focusIsSource = false;
+                focusedBlockIndex = 0;
+            }
+            if (dx == -1)
+            {
+                select = SelectPhase::buttonSelect;
+                focusIsSource = false;
+                SelectedOption = 2;
+            }
+            return;
         }
 
-        double distance = std::abs(diffX) + std::abs(diffY);
-        if (distance < minDistance)
-        {
-            minDistance = distance;
-            nextIndex = static_cast<int>(i);
-            nextIsSource = true;
-        }
-    }
-
-    if (nextIndex == -1) return;
-
-    if (nextIsSource)
-    {
-        sourceFocusIndex = nextIndex;
+        sourceFocusIndex = lowernextIndex;
         focusIsSource = true;
-    }
-    else
-    {
-        focusedBlockIndex = nextIndex;
+        break;
+
+    case SelectPhase::upperSelect:
+        if (blocks.empty())
+        {
+            return;
+        }
+
+        if (focusedBlockIndex < 0 ||
+            focusedBlockIndex >= static_cast<int>(blocks.size()))
+        {
+            focusedBlockIndex = 0;
+        }
+
+        currentX = blocks[focusedBlockIndex].x + 1;
+        currentY = blocks[focusedBlockIndex].y + 1;
+
+        for (size_t i = 0; i < blocks.size(); i++)
+        {
+            int candidateX = blocks[i].x + 1;
+            int candidateY = blocks[i].y + 1;
+            int diffX = candidateX - currentX;
+            int diffY = candidateY - currentY;
+
+            if ((dx != 0 && diffX * dx <= 0) ||
+                (dy != 0 && diffY * dy <= 0))
+            {
+                continue;
+            }
+
+            double distance = std::abs(diffX) + std::abs(diffY);
+            if (distance < minDistance)
+            {
+                minDistance = distance;
+                uppernextIndex = static_cast<int>(i);
+                nextIsSource = false;
+            }
+        }
+
+        if (uppernextIndex == -1)
+        {
+            if (dy == 1 && !sourceBlocks.empty())
+            {
+                select = SelectPhase::lowerSelect;
+                focusIsSource = true;
+                //下のどの部分に行くかを決める
+                for (int i = 0;i < blocks.size();i++)
+                {
+                    if (blocks[i].x == 0 || blocks[i].x == 1)
+                    {
+                        sourceFocusIndex = 0;
+                    }
+                    else if (blocks[i].x == 2)
+                    {
+                        sourceFocusIndex = 1;
+                    }
+                    else
+                    {
+                        sourceFocusIndex = 2;
+                    }
+                }
+            }
+            return;
+        }
+
+        focusedBlockIndex = uppernextIndex;
         focusIsSource = false;
+
+        break;
+    case SelectPhase::buttonSelect:
+        if (dx == 1 && SelectedOption == 2)
+        {
+            select = SelectPhase::lowerSelect;
+            for (int i = 0;i < sourceBlocks.size();i++)
+            {
+                if (IsSourceBlockAvailable(i))
+                {
+                    sourceFocusIndex = i;
+                    break;
+                }
+            }
+            focusIsSource = true;
+            break;
+        }
+        if (dx == 1)
+        {
+            SelectedOption = (SelectedOption + 1) % 3;
+        }
+        else if (dx == -1)
+        {
+            SelectedOption = (SelectedOption + 2) % 3;
+        }
+
+        //エンターを押されたときにtypeの値を変更する
+        if (isPressedEnter)
+        {
+            switch (SelectedOption)
+            {
+            case 0:
+                type = SelectedButtonType::StageSelect;
+                break;
+            case 1:
+                type = SelectedButtonType::Action;
+                break;
+            case 2:
+                type = SelectedButtonType::Reset;
+                select = SelectPhase::lowerSelect;
+                break;
+            default:
+                type = SelectedButtonType::none;
+                break;
+            }
+        }
+        break;
+    default:
+        break;
     }
 }
 
@@ -250,25 +342,43 @@ void PlacementSimulator::ToggleGrab()
     {
         if (focusIsSource)
         {
-            // 右下のCSVブロックを右上へ取得する。
-            if (sourceBlocks.empty() ||
-                sourceFocusIndex < 0 ||
-                sourceFocusIndex >= static_cast<int>(sourceBlocks.size()) ||
-                !sourceAvailable[sourceFocusIndex])
+            select = SelectPhase::upperSelect;
+            if (!sourceAvailable[sourceFocusIndex])
             {
-                return;
+                for (int index = 0;index < blocks.size();index++)
+                {
+                    if (sourceFocusIndex == blocks[index].sourceIndex)
+                    {
+                        focusedBlockIndex = index;
+                        heldBlockIndex = index;
+                        focusIsSource = false;
+                        blocks[index].isPlaced = false;
+                        break;
+                    }
+                }
             }
+            else
+            {
+                // 右下のCSVブロックを右上へ取得する。
+                if (sourceBlocks.empty() ||
+                    sourceFocusIndex < 0 ||
+                    sourceFocusIndex >= static_cast<int>(sourceBlocks.size()) ||
+                    !sourceAvailable[sourceFocusIndex])
+                {
+                    return;
+                }
 
-            PlacedBlock selectedBlock = sourceBlocks[sourceFocusIndex];
-            selectedBlock.id = static_cast<int>(blocks.size()) + 1;
-            selectedBlock.x = 0;
-            selectedBlock.y = 0;
-            selectedBlock.isPlaced = false;
-            blocks.push_back(selectedBlock);
-            sourceAvailable[sourceFocusIndex] = false;
-            focusedBlockIndex = static_cast<int>(blocks.size()) - 1;
-            focusIsSource = false;
-            heldBlockIndex = focusedBlockIndex;
+                PlacedBlock selectedBlock = sourceBlocks[sourceFocusIndex];
+                selectedBlock.id = static_cast<int>(blocks.size()) + 1;
+                selectedBlock.x = 0;
+                selectedBlock.y = 0;
+                selectedBlock.isPlaced = false;
+                blocks.push_back(selectedBlock);
+                sourceAvailable[sourceFocusIndex] = false;
+                focusedBlockIndex = static_cast<int>(blocks.size()) - 1;
+                focusIsSource = false;
+                heldBlockIndex = focusedBlockIndex;
+            }
         }
         else if (focusedBlockIndex >= 0 &&
             focusedBlockIndex < static_cast<int>(blocks.size()))
