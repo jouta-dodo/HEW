@@ -6,6 +6,17 @@
 #include "Input.h"
 #include <vector>
 
+// 盤面.csv の数字の意味（5列×3行、左上が(0,0)）。
+// 1～3 は固定の変色ギミック（置いたブロックの色と混ざる）、9 は壁。
+namespace BoardCode
+{
+    const int None = 0;
+    const int Red = 1;
+    const int Blue = 2;
+    const int Yellow = 3;
+    const int Wall = 9;
+}
+
 struct PlacedBlock {
     int id;
     int x, y;
@@ -25,6 +36,8 @@ private:
     int sourceFocusIndex;
     bool focusIsSource;
     std::vector<bool> sourceAvailable;
+    // ブロック.csv にそのブロックがあるか（全部0の枠は false で、右下に出さない）
+    std::vector<bool> sourceExists;
     // WASD長押し時の連続移動間隔を調整するカウンター。
     int inputRepeatCounter = 0;
 
@@ -36,7 +49,23 @@ private:
     void MoveSelection(int dx, int dy);
 
 public:
+    // 作った時点では assets/stage1.csv と既定の盤面で準備される。
+    // ステージごとのデータは、後から SetupStage() で差し替える。
     PlacementSimulator();
+
+    // ステージのブロックと盤面を設定し、配置を最初の状態に戻す。
+    // 使い方（StageSession から呼ぶ）:
+    //   simulator.SetupStage(blockCsv, board);
+    //   blockCsv … ブロック.csv を読み込んだ CSVLoad（7行11列、最大6個）
+    //   board    … 盤面.csv の数字 board[y][x]（BoardCode の値）
+    void SetupStage(const CSVLoad& blockCsv,
+        const int board[GRID_HEIGHT][GRID_WIDTH]);
+
+    // 盤面.csv が無い時に使う既定の盤面（(2,2)に赤ギミック、(4,1)に壁）を out に書き込む。
+    static void GetDefaultBoard(int out[GRID_HEIGHT][GRID_WIDTH]);
+
+    // 今、盤面に置いているブロックの数（スター3「ブロック数以内」の判定用）
+    int GetPlacedBlockCount() const { return static_cast<int>(blocks.size()); }
 
     void MoveFocus(int dx, int dy);
     void ToggleGrab();

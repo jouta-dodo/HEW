@@ -8,11 +8,20 @@
 
 void BlockOperation::Init(ComPtr<ID3D11ShaderResourceView> texture)
 {
+	// 既定のブロック（assets/stage1.csv）で初期化する
+	CSVLoad defaultBlocks;
+	defaultBlocks.LoadBlockCSV("assets/stage1.csv");
+	Init(texture, defaultBlocks);
+}
+
+void BlockOperation::Init(ComPtr<ID3D11ShaderResourceView> texture, const CSVLoad& stageBlocks)
+{
 	srand((unsigned)time(NULL));
 
 	blocktexture = texture;
 
-	blockdata.LoadBlockCSV("assets/stage1.csv");
+	// ステージごとのブロック.csv の内容を使う（StageSession が読み込み済み）
+	blockdata = stageBlocks;
 
 	//m_player.Init("asset/char01.png", 3, 4);
 	//m_player.SetPos(0.0f, 0.0f, 0.0f);

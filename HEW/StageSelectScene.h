@@ -27,11 +27,19 @@ private:
     ComPtr<ID3D11ShaderResourceView> texFKey;
 
     // ステージセレクトに配置するドアの数。
-    // セーブデータとは別の表示数です。ステージ31以降を表示する場合は値を増やします。
-    static constexpr int DoorCount = 30;
+    // 1～30 が通常ステージ、31～33 が裏ステージ（中央に横一列）。
+    static constexpr int DoorCount = 33;
+
+    // 通常ステージの数。これより後ろのドアは裏ステージとして扱う。
+    static constexpr int NormalStageCount = 30;
+
+    // 【デバッグ用】true にすると、裏ステージを条件なしで開放する。
+    // 本来の開放条件は「ステージ1～30をすべてクリア」。テスト後は false に戻すこと。
+    static constexpr bool DebugUnlockAllStages = false;
 
     // 時計回りの6方向 × 各5ステージのワールド座標。
-    // 配列の先頭からステージ1?30まで順番に対応します。
+    // 配列の先頭からステージ1～30、続けて裏ステージ31～33に順番に対応します。
+    // ※通常ステージ1～30は、Init() の useRowLayout が true の間は横並びの座標で上書きされます。
     // 描画時はこの座標からcameraX / cameraYを引いて画面座標へ変換します。
     float doorX[DoorCount] = {
         1600.0f, 1600.0f, 1600.0f, 1600.0f, 1600.0f,
@@ -39,7 +47,8 @@ private:
         1903.0f, 2033.0f, 2163.0f, 2293.0f, 2424.0f,
         1600.0f, 1600.0f, 1600.0f, 1600.0f, 1600.0f,
         1297.0f, 1167.0f, 1037.0f, 907.0f, 776.0f,
-        1297.0f, 1167.0f, 1037.0f, 907.0f, 776.0f
+        1297.0f, 1167.0f, 1037.0f, 907.0f, 776.0f,
+        1400.0f, 1560.0f, 1720.0f   // 裏ステージ31～33（中央に横一列）
     };
 
     float doorY[DoorCount] = {
@@ -48,7 +57,8 @@ private:
         1195.0f, 1270.0f, 1345.0f, 1420.0f, 1495.0f,
         1370.0f, 1520.0f, 1670.0f, 1820.0f, 1970.0f,
         1195.0f, 1270.0f, 1345.0f, 1420.0f, 1495.0f,
-        845.0f, 770.0f, 695.0f, 620.0f, 545.0f
+        845.0f, 770.0f, 695.0f, 620.0f, 545.0f,
+        1120.0f, 1120.0f, 1120.0f   // 裏ステージ31～33（プレイヤー出現位置の少し下）
     };
 
     float doorWidth = 80.0f;
@@ -68,8 +78,12 @@ private:
     bool menuDownWasPressed = false;
     bool menuConfirmWasPressed = false;
 
-    void DrawDigit(int digit, float x, float y, float size, const ColorF& color);
-    void DrawStageNumber(int number, float x, float y, float size, const ColorF& color);
+    // 0以上の整数を、centerX を中心にして描く（何桁でもよい）。
+    // ドア上のステージ番号と、右上の合計スター数に使う。
+    void DrawNumberCentered(int number, float centerX, float y, float size, const ColorF& color);
+
+    // そのドアに入れるか。裏ステージ（31～33）は1～30をすべてクリアすると開く。
+    bool IsDoorUnlocked(int stageIndex);
     void DrawDoorStars(int stageIndex, float doorCenterX, float doorY);
     void DrawPauseMenu();
 

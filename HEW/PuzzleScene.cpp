@@ -44,7 +44,8 @@ void PuzzleScene::Init()
     player.SetGrounded(true);
     player.SetDead(false);
 
-    bo.Init(texWhite);
+    // ステージの ブロック.csv（StageSession が読み込み済み）を右下の一覧に表示する
+    bo.Init(texWhite, m_session->blockData);
     SyncSourceBlocks();
 
     isSpacePressedLastFrame = false;
@@ -58,6 +59,14 @@ void PuzzleScene::Update()
 {
     StageSession& session = *m_session;
     PlacementSimulator& simulator = session.simulator;
+
+    // 【デバッグ用】Shift+C：ステージセレクトへすぐ戻る
+    // （C だけの時は、下の「ブロックを置き場に戻す」が動く）
+    if (Input::IsKeyHeld(Key::Shift) && Input::IsKeyPressed(Key::C))
+    {
+        SceneManager::ChangeScene(new StageSelectScene());
+        return;
+    }
 
     player.UpdateGravity(
         PuzzleConstants::WindowWidth,

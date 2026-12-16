@@ -113,6 +113,8 @@ void ActionScene::Init()
     judgeSystem.SetCompletedGrid(grid);
 
     tickManager.Reset();
+    // ステージの 設定.csv の「ティック間隔(秒)」を使う
+    tickManager.SetTickInterval(m_session->settings.tickInterval);
 
     cameraX = 0.0f;
     resultShown = false;
@@ -247,6 +249,15 @@ void ActionScene::Update()
     tickManager.Update(
         1.0f / 60.0f,
         judgeSystem);
+
+    // ======================================
+    // 【デバッグ用】Shift+C：ステージセレクトへすぐ戻る
+    // ======================================
+    if (Input::IsKeyHeld(Key::Shift) && Input::IsKeyPressed(Key::C))
+    {
+        SceneManager::ChangeScene(new StageSelectScene());
+        return;
+    }
 
     // ======================================
     // Qキー：パズル画面へ戻る

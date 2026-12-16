@@ -3,6 +3,7 @@
 #include "StageSession.h"     //追加
 #include "TitleScene.h"
 #include "PuzzleConstants.h"
+#include "StageDraw.h"        // 数字の描画（StageDraw::DrawDigit）
 
 // ワールド座標と画面座標を判定する補助関数。
 // プレイヤーやドアの矩形範囲が重なっているかを確認します。
@@ -56,6 +57,7 @@ void StageSelectScene::Init()
             const int arm = i / 5;
             const int slot = i % 5;
 
+            // 裏ステージ（31～33）はヘッダーの座標のまま使う
             if (arm >= 6)
             {
                 break;
@@ -224,7 +226,8 @@ void StageSelectScene::Update()
     // doorX[i] / doorY[i] を変更すると該当ステージのワールド位置が変わります。
     for (int i = 0; i < DoorCount; i++)
     {
-        const bool isUnlocked = true;
+        // 開放されていないドア（裏ステージ）には入れない
+        const bool isUnlocked = IsDoorUnlocked(i);
 
         if (!isUnlocked)
         {
@@ -259,32 +262,23 @@ void StageSelectScene::Update()
     fWasPressed = fIsPressed;
 }
 
-void StageSelectScene::DrawDigit(
-    int digit,
-    float x,
-    float y,
-    float size,
-    const ColorF& color)
+bool StageSelectScene::IsDoorUnlocked(int stageIndex)
 {
-    static const bool segments[10][7] = {
-        { true, true, true, true, true, true, false },
-        { false, true, true, false, false, false, false },
-        { true, true, false, true, true, false, true },
-        // ... (rest of the segment data)
-    };
+    // 通常ステージ（1～30）はいつでも入れる
+    if (stageIndex < NormalStageCount || DebugUnlockAllStages)
+    {
+        return true;
+    }
 
-    if (digit < 0 || digit > 9) return;
-
-    float thickness = size * 0.18f;
-    float half = size * 0.5f;
-
-    if (segments[digit][0]) Graphics::DrawRect(x + thickness, y, size, thickness, color);
-    if (segments[digit][1]) Graphics::DrawRect(x + size, y + thickness, thickness, half, color);
-    if (segments[digit][2]) Graphics::DrawRect(x + size, y + half, thickness, half, color);
-    if (segments[digit][3]) Graphics::DrawRect(x + thickness, y + size, size, thickness, color);
-    if (segments[digit][4]) Graphics::DrawRect(x, y + half, thickness, half, color);
-    if (segments[digit][5]) Graphics::DrawRect(x, y + thickness, thickness, half, color);
-    if (segments[digit][6]) Graphics::DrawRect(x + thickness, y + half - thickness * 0.5f, size, thickness, color);
+    // 裏ステージ：ステージ1～30がすべてクリア済み（ゴール到達）なら開く
+    for (int i = 0; i < NormalStageCount; i++)
+    {
+        if (!saveData.GetStageData(i).isCleared)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void StageSelectScene::Draw()
@@ -297,25 +291,26 @@ void StageSelectScene::Draw()
             totalStars += saveData.GetStageData(i).earnedStars;
         }
 
-        const float totalStarX = 1120.0f;
+        // 右上の「合計スター数 ― 最大スター数（ドア数×3）」。2桁以上でも表示できる。
+        const float totalStarCenterX = 1130.0f;
         const float totalStarY = 28.0f;
         const float totalDigitSize = 24.0f;
 
-        DrawDigit(
+        DrawNumberCentered(
             totalStars,
-            totalStarX,
+            totalStarCenterX,
             totalStarY,
             totalDigitSize,
             Color::White);
         Graphics::DrawRect(
-            totalStarX + 34.0f,
+            totalStarCenterX + 42.0f,
             totalStarY + 11.0f,
             18.0f,
             3.0f,
             Color::White);
-        DrawDigit(
+        DrawNumberCentered(
             DoorCount * 3,
-            totalStarX + 60.0f,
+            totalStarCenterX + 102.0f,
             totalStarY,
             totalDigitSize,
             Color::White);
@@ -334,6 +329,18 @@ void StageSelectScene::Draw()
         for (int i = 0; i < DoorCount; i++)
         {
             const int column = i / 5;
+            const bool isUnlocked = IsDoorUnlocked(i);
+
+            // ドアの色：通常ステージは方向ごとの色、裏ステージは白、未開放は暗い灰色
+            ColorF doorColor = Color::White;
+            if (!isUnlocked)
+            {
+                doorColor = ColorF(0.3f, 0.3f, 0.3f, 1.0f);
+            }
+            else if (i < NormalStageCount)
+            {
+                doorColor = doorColors[column];
+            }
 
             if (i == 0)
             {
@@ -352,20 +359,21 @@ void StageSelectScene::Draw()
                 doorWidth,
                 doorHeight,
                 texWhite,
-                doorColors[column]
+                doorColor
             );
 
+            // ドアの上に、上から「ステージ番号」「星3つ」の順で表示する
             DrawDoorStars(
                 i,
                 doorX[i] - cameraX + doorWidth * 0.5f,
                 doorY[i] - cameraY - 42.0f);
 
-            DrawStageNumber(
+            DrawNumberCentered(
                 i + 1,
                 doorX[i] - cameraX + doorWidth * 0.5f,
-                doorY[i] - cameraY + doorHeight + 6.0f,
-                0.0f,
-                Color::White);
+                doorY[i] - cameraY - 74.0f,
+                20.0f,
+                isUnlocked ? Color::White : ColorF(0.5f, 0.5f, 0.5f, 1.0f));
         }
     }
 
@@ -472,24 +480,41 @@ void StageSelectScene::DrawDoorStars(
     }
 }
 
-void StageSelectScene::DrawStageNumber(
+void StageSelectScene::DrawNumberCentered(
     int number,
-    float x,
+    float centerX,
     float y,
     float size,
     const ColorF& color)
 {
-    // numberはステージ番号を1始まりで渡します。
-    // 例: i + 1を渡すとドア配列i番目にステージi+1が表示されます。
+    // 例: DrawNumberCentered(i + 1, ドアの中心X, y, 20.0f, Color::White);
+    //     → ドアの中心にステージ番号（1～33）がそろう。
+    // 1桁の見た目の幅は size × 1.18（StageDraw::DrawDigit の線の太さを含む）。
 
-    if (number < 10)
+    if (number < 0)
     {
-        DrawDigit(number, x, y, size, color);
-        return;
+        number = 0;
     }
 
-    const int tens = number / 10;
-    const int ones = number % 10;
-    DrawDigit(tens, x - size * 0.55f, y, size, color);
-    DrawDigit(ones, x + size * 0.55f, y, size, color);
+    // 桁を下の位から取り出す（0 は1桁の「0」）
+    int digits[10];
+    int digitCount = 0;
+    do
+    {
+        digits[digitCount++] = number % 10;
+        number /= 10;
+    } while (number > 0 && digitCount < 10);
+
+    const float digitWidth = size * 1.18f;
+    const float gap = size * 0.4f;
+    const float totalWidth =
+        digitWidth * digitCount + gap * (digitCount - 1);
+    float drawX = centerX - totalWidth * 0.5f;
+
+    // 上の位から順に描く
+    for (int i = digitCount - 1; i >= 0; i--)
+    {
+        StageDraw::DrawDigit(digits[i], drawX, y, size, color);
+        drawX += digitWidth + gap;
+    }
 }

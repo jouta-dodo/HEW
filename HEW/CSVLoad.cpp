@@ -12,8 +12,33 @@ bool CSVLoad::LoadBlockCSV(const char* fileName)
 		return false;
 	}
 
+	return LoadBlockStream(file);
+}
+
+// 日本語を含むパス用（例：L"stages\\stage01\\ブロック.csv"）。
+// StageSession がステージごとの ブロック.csv を読む時に使う。
+bool CSVLoad::LoadBlockCSV(const std::wstring& fileName)
+{
+	std::ifstream file(fileName.c_str(), std::ios::binary);
+
+	if (!file.is_open())
+	{
+		OutputDebugStringA(
+			"CSVファイルを開けませんでした。\n"
+		);
+		return false;
+	}
+
+	return LoadBlockStream(file);
+}
+
+// 開いたファイルから7行11列のブロックを読む共通処理。
+// 「#」で始まる行はコメントとして読み飛ばす（説明を書いておける）。
+bool CSVLoad::LoadBlockStream(std::istream& file)
+{
 	std::string line;
 	int row = 0;
+	bool isFirstLine = true;
 
 	while (std::getline(file, line))
 	{
@@ -23,8 +48,25 @@ bool CSVLoad::LoadBlockCSV(const char* fileName)
 			line.pop_back();
 		}
 
+		// ファイル先頭の UTF-8 BOM を取り除く
+		if (isFirstLine && line.size() >= 3 &&
+			static_cast<unsigned char>(line[0]) == 0xEF &&
+			static_cast<unsigned char>(line[1]) == 0xBB &&
+			static_cast<unsigned char>(line[2]) == 0xBF)
+		{
+			line.erase(0, 3);
+		}
+		isFirstLine = false;
+
 		// 空行は読み飛ばす
 		if (line.empty())
+		{
+			continue;
+		}
+
+		// 「#」で始まるコメント行は読み飛ばす
+		const size_t firstChar = line.find_first_not_of(" \t");
+		if (firstChar == std::string::npos || line[firstChar] == '#')
 		{
 			continue;
 		}
@@ -169,7 +211,7 @@ bool CSVLoad::LoadBlockCSV(const char* fileName)
 	return true;
 }
 
-int CSVLoad::GetBlockData(int y, int x)
+int CSVLoad::GetBlockData(int y, int x) const
 {
 	return blockdata[y][x];
 }

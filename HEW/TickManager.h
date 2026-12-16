@@ -23,9 +23,20 @@ private:
     int tickLoopCount = 1;
 
     float tickTimer = 0.0f;
-    const float tickInterval = 0.6f;
+    float tickInterval = 0.6f;
 
 public:
+    // 1列進むまでの秒数を設定する（設定.csv の「ティック間隔(秒)」）。
+    // 使い方（ActionScene::Init）: tickManager.SetTickInterval(session.settings.tickInterval);
+    // 0以下を渡した時は何もしない（0.6秒のまま）。
+    void SetTickInterval(float seconds)
+    {
+        if (seconds > 0.0f)
+        {
+            tickInterval = seconds;
+        }
+    }
+
     // ティック番号、タイマー、ループ回数を初期状態へ戻す。
     void Reset();
 

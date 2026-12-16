@@ -132,6 +132,9 @@ private:
 public:
 	// 初期化処理
 	void Init(ComPtr<ID3D11ShaderResourceView> texture);
+	// ステージのブロックで初期化する。
+	// 使い方（PuzzleScene）: bo.Init(texWhite, m_session->blockData);
+	void Init(ComPtr<ID3D11ShaderResourceView> texture, const CSVLoad& stageBlocks);
 
 	// ゲーム更新処理
 	void Update();

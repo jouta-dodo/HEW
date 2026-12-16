@@ -9,23 +9,58 @@ PlacementSimulator::PlacementSimulator()
       sourceFocusIndex(0),
       focusIsSource(true)
 {
-    // テスト用ブロックは作らず、stage1.csvの6個の3×3ブロックを使用する。
-    //固定ギミックと壁マップを初期化
+    // 既定のデータ（assets/stage1.csv と既定の盤面）で準備しておく。
+    // ステージごとのデータは StageSession が SetupStage() で差し替える。
+    CSVLoad csvData;
+    csvData.LoadBlockCSV("assets/stage1.csv");
+
+    int board[GRID_HEIGHT][GRID_WIDTH];
+    GetDefaultBoard(board);
+
+    SetupStage(csvData, board);
+}
+
+void PlacementSimulator::GetDefaultBoard(int out[GRID_HEIGHT][GRID_WIDTH])
+{
+    for (int y = 0; y < GRID_HEIGHT; y++)
+    {
+        for (int x = 0; x < GRID_WIDTH; x++)
+        {
+            out[y][x] = BoardCode::None;
+        }
+    }
+
+    // 以前コンストラクタに直接書いていた配置
+    out[2][2] = BoardCode::Red;   // (x=2, y=2) 赤の変色ギミック
+    out[1][4] = BoardCode::Wall;  // (x=4, y=1) 1マスの壁
+}
+
+void PlacementSimulator::SetupStage(const CSVLoad& csvData,
+    const int board[GRID_HEIGHT][GRID_WIDTH])
+{
+    // 盤面.csv の数字から、固定ギミックと壁のマップを作る
     for (int x = 0; x < GRID_WIDTH; x++)
     {
         for (int y = 0; y < GRID_HEIGHT; y++)
         {
             stageFixedGimmickMap[x][y] = FrameworkColor::None;
             stageWallMap[x][y] = false;
+
+            switch (board[y][x])
+            {
+            case BoardCode::Red:    stageFixedGimmickMap[x][y] = FrameworkColor::Red;    break;
+            case BoardCode::Blue:   stageFixedGimmickMap[x][y] = FrameworkColor::Blue;   break;
+            case BoardCode::Yellow: stageFixedGimmickMap[x][y] = FrameworkColor::Yellow; break;
+            case BoardCode::Wall:   stageWallMap[x][y] = true;                          break;
+            default: break;
+            }
         }
     }
 
-    // 固定ギミック・壁の配置のエリア
-    stageFixedGimmickMap[2][2] = FrameworkColor::Red; //青ギミック
-    stageWallMap[4][1] = true;                         //1マスの壁
-
-    CSVLoad csvData;
-    csvData.LoadBlockCSV("assets/stage1.csv");
+    // ブロック.csv の6個の枠（3×3）から、右下のブロック一覧を作り直す
+    sourceBlocks.clear();
+    sourceAvailable.clear();
+    sourceExists.clear();
 
     for (int sourceIndex = 0; sourceIndex < 6; sourceIndex++)
     {
@@ -59,8 +94,15 @@ PlacementSimulator::PlacementSimulator()
 
         sourceBlock.blockColor = sourceColor;
         sourceBlocks.push_back(sourceBlock);
-        sourceAvailable.push_back(true);
+
+        // 全部0の枠は「ブロックなし」として扱い、選べないようにする
+        const bool exists = (sourceColor != FrameworkColor::None);
+        sourceExists.push_back(exists);
+        sourceAvailable.push_back(exists);
     }
+
+    // 置いていたブロックを片付け、選択を最初の状態に戻す
+    ResetBlocks();
 }
 
 bool PlacementSimulator::ReturnHeldBlockToSource()
@@ -331,7 +373,18 @@ void PlacementSimulator::ResetBlocks()
     inputRepeatCounter = 0;
     for (size_t i = 0; i < sourceAvailable.size(); i++)
     {
-        sourceAvailable[i] = true;
+        // ブロック.csv に無い枠は、リセットしても選べないままにする
+        sourceAvailable[i] = sourceExists[i];
+    }
+
+    // 最初の選択位置を、存在する一番手前のブロックにする
+    for (size_t i = 0; i < sourceExists.size(); i++)
+    {
+        if (sourceExists[i])
+        {
+            sourceFocusIndex = static_cast<int>(i);
+            break;
+        }
     }
 }
 

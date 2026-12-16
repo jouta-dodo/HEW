@@ -101,6 +101,28 @@ public:
             return false;
         }
 
+        return LoadLayoutStream(file);
+    }
+
+    // 日本語を含むパス用（例：L"stages\\stage01\\地形.csv"）。
+    // StageSession がステージごとの 地形.csv を読む時に使う。
+    bool LoadLayoutCSV(const std::wstring& filename)
+    {
+        std::ifstream file(filename.c_str());
+
+        if (!file.is_open())
+        {
+            return false;
+        }
+
+        return LoadLayoutStream(file);
+    }
+
+private:
+    // 開いたファイルから配置を読み込む共通処理。
+    // UTF-8 BOM付きでも、BOMなし（Shift-JIS）でも読める。
+    bool LoadLayoutStream(std::istream& file)
+    {
         Initialize();
         m_groundPlatforms.clear();
         m_walls.clear();
@@ -116,6 +138,15 @@ public:
             if (!line.empty() && line.back() == '\r')
             {
                 line.pop_back();
+            }
+
+            // 1行目の先頭にある UTF-8 BOM を取り除く
+            if (lineNumber == 1 && line.size() >= 3 &&
+                static_cast<unsigned char>(line[0]) == 0xEF &&
+                static_cast<unsigned char>(line[1]) == 0xBB &&
+                static_cast<unsigned char>(line[2]) == 0xBF)
+            {
+                line.erase(0, 3);
             }
 
             const size_t first =
@@ -263,6 +294,7 @@ public:
         return true;
     }
 
+public:
     Tile GetTile(int x, int y) const
     {
         if (!IsInside(x, y))
