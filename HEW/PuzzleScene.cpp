@@ -358,6 +358,7 @@ void PuzzleScene::Draw()
     // パズル盤面（右上）
     const float cellSize = PuzzleConstants::CellSize;
     const float cellSpacing = PuzzleConstants::CellSpacing;
+    const float barSpacing = PuzzleConstants::BarSpacing;
     const float rightMargin = PuzzleConstants::RightMargin;
     const float frameWidth = PuzzleConstants::FrameWidth;
 
@@ -461,41 +462,6 @@ void PuzzleScene::Draw()
         }
     }
 
-    /*
-    for (int x = 0;x < GRID_WIDTH;x++)
-    {
-        for (int y = 0;y < GRID_HEIGHT;y++)
-        {
-
-            if (comparisonX > GRID_WIDTH || comparisonY > GRID_HEIGHT)
-            {
-                break;
-            }   
-            const float drawX =
-                puzzleStartX +
-                x * (cellSize + cellSpacing);
-
-            const float drawY =
-                puzzleStartY +
-                y * (cellSize + cellSpacing);
-
-            const float frameX = drawX + cellSize * (x + 1);
-            const float frameY = drawY + cellSize * (y + 1);
-
-
-
-            if (currentGrid[x][y].color != currentGrid[comparisonX][y].color)
-            {
-                Graphics::DrawRect(frameX, drawY, frameWidth, cellSize, Color::White);
-            }
-            
-            if (currentGrid[x][y].color != currentGrid[x][comparisonY].color)
-            {
-                Graphics::DrawRect(drawX, frameY, cellSize, frameWidth, Color::White);
-            }
-        }
-    }
-    */
     if (blocks.size() > 0)
     {
         for (int i = 0;i < static_cast<int>(blocks.size());i++)
@@ -516,11 +482,6 @@ void PuzzleScene::Draw()
                     int comparisonX = localX + 1;
                     int comparisonY = localY + 1;
 
-                    if (comparisonX > 3)
-                    {
-                        continue;
-                    }
-
                     const int gridX = block.x + localX;
                     const int gridY = block.y + localY;
 
@@ -538,26 +499,32 @@ void PuzzleScene::Draw()
                         puzzleStartY +
                         gridY * (cellSize + cellSpacing);
 
-                    const float frameX = drawX + cellSize - frameWidth / 2;
-                    const float frameY = drawY + cellSize - frameWidth / 2;
+                    const float halfFrame = frameWidth / 2;
+
+                    const float frameSize = cellSize + frameWidth;
+
+                    const float leftX   = drawX - halfFrame;
+                    const float rightX  = drawX + cellSize - halfFrame;
+                    const float topY    = drawY - halfFrame;
+                    const float bottomY = drawY + cellSize - halfFrame;
 
                     //枠線の縦の描画
                     if (localX < 2)
                     {
                         if (block.shape[localY][localX] != block.shape[localY][comparisonX])
                         {
-                            Graphics::DrawRect(frameX, drawY, frameWidth, cellSize, Color::White);
+                            Graphics::DrawRect(rightX, topY, frameWidth, frameSize, Color::White);
                         }
                     }
                     //範囲外の左側
                     if (localX == 0 && block.shape[localY][localX] == 1)
                     {
-                        Graphics::DrawRect(drawX, drawY, frameWidth, cellSize, Color::White);
+                        Graphics::DrawRect(leftX, topY, frameWidth, frameSize, Color::White);
                     }
                     //範囲外の右側
                     if (localX == 2 && block.shape[localY][localX] == 1)
                     {
-                        Graphics::DrawRect(frameX, drawY, frameWidth, cellSize, Color::White);
+                        Graphics::DrawRect(rightX, topY, frameWidth, frameSize, Color::White);
                     }
 
                     //枠線の横の描画
@@ -565,18 +532,18 @@ void PuzzleScene::Draw()
                     {
                         if (block.shape[localY][localX] != block.shape[comparisonY][localX])
                         {
-                            Graphics::DrawRect(drawX, frameY, cellSize, frameWidth, Color::White);
+                            Graphics::DrawRect(leftX, bottomY, frameSize, frameWidth, Color::White);
                         }
                     }
                     //範囲外の上側
                     if (localY == 0 && block.shape[localY][localX] == 1)
                     {
-                        Graphics::DrawRect(drawX, drawY, cellSize, frameWidth, Color::White);
+                        Graphics::DrawRect(leftX, topY, frameSize, frameWidth, Color::White);
                     }
                     //範囲外の下側
                     if (localY == 2 && block.shape[localY][localX] == 1)
                     {
-                        Graphics::DrawRect(drawX, frameY, cellSize, frameWidth, Color::White);
+                        Graphics::DrawRect(leftX, bottomY, frameSize, frameWidth, Color::White);
                     }
 
                 }
@@ -658,7 +625,7 @@ void PuzzleScene::Draw()
     // 盤面の下：各列のブロック色（全列を濃く表示）
     const float resultBarY =
         puzzleStartY +
-        GRID_HEIGHT * (cellSize + cellSpacing) +
+        GRID_HEIGHT * (cellSize + barSpacing) +
         12.0f;
 
     StageDraw::DrawColumnColors(
@@ -667,7 +634,7 @@ void PuzzleScene::Draw()
         puzzleStartX,
         resultBarY,
         cellSize,
-        cellSpacing,
+        barSpacing,
         -1);
 
     // 下部3ボタン
