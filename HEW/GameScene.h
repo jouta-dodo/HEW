@@ -62,6 +62,9 @@ private:
     void DrawResultOverlay();
     void SaveStageProgress();
 
+    void CheckBlockCollision();
+
+
 public:
     explicit GameScene(int stageIndex = 0);
     void Init() override;

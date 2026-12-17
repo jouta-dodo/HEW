@@ -238,6 +238,11 @@ void GameScene::Update()
         // プレイ開始
         if (Input::IsKeyPressed(Key::E))
         {
+            // 現在の盤面を取得
+            BlockCell currentGrid[GRID_WIDTH][GRID_HEIGHT];
+            simulator.GetCurrentGridData(currentGrid);
+            judgeSystem.SetCompletedGrid(currentGrid);
+            // プレイ開始
             currentPhase = GamePhase::Playing;
             tickManager.Reset();
             needsRedraw = true;
@@ -377,6 +382,7 @@ void GameScene::Update()
     }
 }
 
+<<<<<<< Updated upstream
 void GameScene::SaveStageProgress()
 {
     StageSaveData& stageData =
@@ -391,11 +397,258 @@ void GameScene::SaveStageProgress()
         (tickStarCollected ? 1 : 0);
     stageData.isCleared = clearStarCollected;
     saveData.Save();
+=======
+void GameScene::CheckBlockCollision()
+{
+    const auto& blocks = simulator.GetBlocks();
+
+    for (const auto& block : blocks)
+    {
+        if (!block.isPlaced)
+            continue;
+
+        for (int y = 0; y < 3; y++)
+        {
+            for (int x = 0; x < 3; x++)
+            {
+                // ブロックが存在しないマスは無視
+                if (block.shape[y][x] == 0)
+                    continue;
+
+                // ↓ここはDrawGrid()と同じ値にする
+                float cellSize = 50.0f;
+                float gridX = 100.0f;
+                float gridY = 100.0f;
+
+                float blockX =
+                    gridX + (block.x + x) * cellSize;
+
+                float blockY =
+                    gridY + (block.y + y) * cellSize;
+
+                // ここにPlayerとの当たり判定
+            }
+        }
+    }
+>>>>>>> Stashed changes
 }
 
 void GameScene::Draw()
 {
     DrawStarCount();
+
+    // ======================================
+  // ティックで判定された色を確認
+  // ======================================
+
+    int colorCount = judgeSystem.GetLastJudgedColorCount();
+
+    bool hasRed = false;
+    bool hasBlue = false;
+    bool hasYellow = false;
+    bool hasPurple = false;
+    bool hasOrange = false;
+    bool hasGreen = false;
+
+    // 判定された色を確認
+    for (int i = 0; i < colorCount; i++)
+    {
+        FrameworkColor color =
+            judgeSystem.GetLastJudgedColor(i);
+
+        switch (color)
+        {
+        case FrameworkColor::Red:
+            hasRed = true;
+            break;
+
+        case FrameworkColor::Blue:
+            hasBlue = true;
+            break;
+
+        case FrameworkColor::Yellow:
+            hasYellow = true;
+            break;
+
+        case FrameworkColor::Purple:
+            hasPurple = true;
+            break;
+
+        case FrameworkColor::Orange:
+            hasOrange = true;
+            break;
+
+        case FrameworkColor::Green:
+            hasGreen = true;
+            break;
+
+        default:
+            break;
+        }
+    }
+
+
+    // ======================================
+ // 1. 灰色ガイドを常時表示
+ // ======================================
+
+    ColorF guideGray(100, 100, 100);
+
+    // 赤1
+    Graphics::DrawRect(
+        300.0f, 400.0f,
+        90.0f, 50.0f,
+        guideGray
+    );
+
+    // 赤2
+    Graphics::DrawRect(
+        500.0f, 370.0f,
+        150.0f, 80.0f,
+        guideGray
+    );
+
+    // 青
+    Graphics::DrawRect(
+        400.0f, 370.0f,
+        80.0f, 80.0f,
+        guideGray
+    );
+
+    // 黄
+    Graphics::DrawRect(
+        450.0f, 330.0f,
+        140.0f, 120.0f,
+        guideGray
+    );
+
+    // 紫
+    Graphics::DrawRect(
+        270.0f, 260.0f,
+        150.0f, 50.0f,
+        guideGray
+    );
+
+
+    // 緑
+    Graphics::DrawRect(
+        1300.0f, 500.0f,
+        100.0f, 50.0f,
+        guideGray
+    );
+
+
+    // ======================================
+    // 2. 判定されたブロックだけ色を付ける
+    // ======================================
+
+    if (hasRed)
+    {
+        // 赤1
+        Graphics::DrawRect(
+            300.0f, 400.0f,
+            90.0f, 50.0f,
+            Color::Red
+        );
+
+        // 赤2
+        Graphics::DrawRect(
+            500.0f, 370.0f,
+            150.0f, 80.0f,
+            Color::Red
+        );
+    }
+
+    if (hasBlue)
+    {
+        Graphics::DrawRect(
+            400.0f, 370.0f,
+            80.0f, 80.0f,
+            Color::Blue
+        );
+    }
+
+    if (hasYellow)
+    {
+        Graphics::DrawRect(
+            450.0f, 330.0f,
+            140.0f, 120.0f,
+            Color::Yellow
+        );
+    }
+
+    if (hasPurple)
+    {
+        Graphics::DrawRect(
+            270.0f, 260.0f,
+            150.0f, 50.0f,
+            Color::Purple
+        );
+    }
+
+
+    if (hasGreen)
+    {
+        Graphics::DrawRect(
+            1300.0f, 500.0f,
+            100.0f, 50.0f,
+            Color::Green
+        );
+    }
+
+
+    // ======================================
+    // 3. 色に対応した枠線を常時表示
+    // ======================================
+
+    // 赤1
+    Graphics::DrawDashedBorder(
+        300.0f, 400.0f,
+        90.0f, 50.0f,
+        Color::Red,
+        1000.0f, 3.0f
+    );
+
+    // 赤2
+    Graphics::DrawDashedBorder(
+        500.0f, 370.0f,
+        150.0f, 80.0f,
+        Color::Red,
+        1000.0f, 3.0f
+    );
+
+    // 青
+    Graphics::DrawDashedBorder(
+        400.0f, 370.0f,
+        80.0f, 80.0f,
+        Color::Blue,
+        1000.0f, 3.0f
+    );
+
+    // 黄
+    Graphics::DrawDashedBorder(
+        450.0f, 330.0f,
+        140.0f, 120.0f,
+        Color::Yellow,
+        1000.0f, 3.0f
+    );
+
+    // 紫
+    Graphics::DrawDashedBorder(
+        270.0f, 260.0f,
+        150.0f, 50.0f,
+        Color::Purple,
+        1000.0f, 3.0f
+    );
+
+
+    // 緑
+    Graphics::DrawDashedBorder(
+        1300.0f, 500.0f,
+        100.0f, 50.0f,
+        Color::Green,
+        1000.0f, 3.0f
+    );
 
     // ゴールオブジェクト
     Graphics::DrawImage(
@@ -416,6 +669,8 @@ void GameScene::Draw()
 
     player.Draw(cameraX);
     bo.Draw();
+
+
 
     // CSVブロックの選択中枠
     if (simulator.IsSourceFocused())
