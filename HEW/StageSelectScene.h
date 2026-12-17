@@ -1,46 +1,59 @@
-#pragma once
+﻿#pragma once
 #include "Scene.h"
 #include "Player.h"
 #include "Graphics.h"
 #include "SaveData.h"
 #include "Input.h"
 
-// �X�e�[�W�Z���N�g��ʑS�̂�\���N���X�B
+// ステージセレクト画面全体を表すクラス。
 //
-// �h�A���W�̎w����@:
-//  1. doorX �� doorY �͓����z��C���f�b�N�X�ŃX�e�[�W�ԍ��ƑΉ����܂��B
-//     ��: doorX[0] / doorY[0] �̓X�e�[�W1�AdoorX[29] / doorY[29] �̓X�e�[�W30�ł��B
-//  2. doorX �̓h�A�̍��[�AdoorY �̓h�A�̏�[�̃��[���h���W�ł��B
-//  3. �����玞�v���ɃX�e�[�W����ׂ�ꍇ�́A�z��ւ��̏��Ԃō��W��ǉ����܂��B
-//  4. �����t�߂��󂯂����ꍇ�́A�h�A���W���璆�����֋߂Â��Ȃ��ʒu�֔z�u���܂��B
-//  5. �h�A�Ԃ̏d�Ȃ��h���ɂ́AdoorX / doorY �̊Ԋu���h�A�T�C�Y�ȏ�󂯂܂��B
+// ドア座標の指定方法:
+//  1. doorX と doorY は同じ配列インデックスでステージ番号と対応します。
+//     例: doorX[0] / doorY[0] はステージ1、doorX[29] / doorY[29] はステージ30です。
+//  2. doorX はドアの左端、doorY はドアの上端のワールド座標です。
+//  3. 左から時計回りにステージを並べる場合は、配列へこの順番で座標を追加します。
+//  4. 中央付近を空けたい場合は、ドア座標から中央部へ近づかない位置へ配置します。
+//  5. ドア間の重なりを防ぐには、doorX / doorY の間隔をドアサイズ以上空けます。
 //
-// doorWidth / doorHeight ��ύX����ƁA�h�A�{�̂Ɣ���͈͂̊�T�C�Y���ς��܂��B
-// ���ꔻ��ɂ� doorX - 30�AdoorY - 30 ����ɗ]���������Ă��܂��B
+// doorWidth / doorHeight を変更すると、ドア本体と判定範囲の基準サイズが変わります。
+// 入場判定には doorX - 30、doorY - 30 を基準に余白を加えています。
 class StageSelectScene : public IScene
 {
 private:
-    // �v���C���[�{�̂�UI�e�N�X�`���B
+    // プレイヤー本体とUIテクスチャ。
     Player player;
     ComPtr<ID3D11ShaderResourceView> texPlayer;
     ComPtr<ID3D11ShaderResourceView> texWhite;
     ComPtr<ID3D11ShaderResourceView> texFKey;
 
-    // �X�e�[�W�Z���N�g�ɔz�u����h�A�̐��B
-    // 1�`30 ���ʏ�X�e�[�W�A31�`33 �����X�e�[�W�i�����ɉ����j�B
+    // ステージセレクトに配置するドアの数。
+    // 1～30 が通常ステージ、31～33 が裏ステージ（中央に横一列）。
     static constexpr int DoorCount = 33;
 
-    // �ʏ�X�e�[�W�̐��B��������̃h�A�͗��X�e�[�W�Ƃ��Ĉ����B
+    // 通常ステージの数。これより後ろのドアは裏ステージとして扱う。
     static constexpr int NormalStageCount = 30;
 
-    // �y�f�o�b�O�p�ztrue �ɂ���ƁA���X�e�[�W�������Ȃ��ŊJ������B
-    // �{���̊J�������́u�X�e�[�W1�`30�����ׂăN���A�v�B�e�X�g��� false �ɖ߂����ƁB
+    // 【デバッグ用】true にすると、裏ステージを条件なしで開放する。
+    // 本来の開放条件は「ステージ1～30をすべてクリア」。テスト後は false に戻すこと。
     static constexpr bool DebugUnlockAllStages = false;
 
-    // ���v����6���� �~ �e5�X�e�[�W�̃��[���h���W�B
-    // �z��̐擪����X�e�[�W1�`30�A�����ė��X�e�[�W31�`33�ɏ��ԂɑΉ����܂��B
-    // ���ʏ�X�e�[�W1�`30�́AInit() �� useRowLayout �� true �̊Ԃ͉����т̍��W�ŏ㏑������܂��B
-    // �`�掞�͂��̍��W����cameraX / cameraY�������ĉ�ʍ��W�֕ϊ����܂��B
+    // 時計回りの6方向 × 各5ステージのワールド座標。
+    // 配列の先頭からステージ1～30、続けて裏ステージ31～33に順番に対応します。
+
+    
+        // ===== 絵具（＝スター）による世界の開放 =====
+    // 世界は5ステージずつ。0=赤, 1=青, 2=黄, 3=緑, 4=紫, 5=オレンジ（時計回りの順）。
+    // 世界 w を開くのに必要な絵具の数は w × PaintStep（赤=0, 青=10, 黄=20, 緑=30 ...）。
+    // 必要数を変えたいときは、この数字だけ直す。
+    static constexpr int PaintStep = 10;
+
+    // 【デバッグ用】絵具の数に足す数。テスト後は 0 に戻すこと。
+    static constexpr int DebugExtraPaints = 0;
+
+    // 開放段階：いま開いている世界の数（1〜6）。
+    // 装飾の出現や差し替えは、この値を見て切り替える。
+    int unlockStage = 1;
+
     float doorX[DoorCount] = {
         1600.0f, 1600.0f, 1600.0f, 1600.0f, 1600.0f,
         1903.0f, 2033.0f, 2163.0f, 2293.0f, 2424.0f,
@@ -48,7 +61,7 @@ private:
         1600.0f, 1600.0f, 1600.0f, 1600.0f, 1600.0f,
         1297.0f, 1167.0f, 1037.0f, 907.0f, 776.0f,
         1297.0f, 1167.0f, 1037.0f, 907.0f, 776.0f,
-        1400.0f, 1560.0f, 1720.0f   // ���X�e�[�W31�`33�i�����ɉ����j
+        1400.0f, 1560.0f, 1720.0f   // 裏ステージ31～33（中央に横一列）
     };
 
     float doorY[DoorCount] = {
@@ -58,7 +71,7 @@ private:
         1370.0f, 1520.0f, 1670.0f, 1820.0f, 1970.0f,
         1195.0f, 1270.0f, 1345.0f, 1420.0f, 1495.0f,
         845.0f, 770.0f, 695.0f, 620.0f, 545.0f,
-        1120.0f, 1120.0f, 1120.0f   // ���X�e�[�W31�`33�i�v���C���[�o���ʒu�̏������j
+        1120.0f, 1120.0f, 1120.0f   // 裏ステージ31～33（プレイヤー出現位置の少し下）
     };
 
     float doorWidth = 80.0f;
@@ -78,12 +91,24 @@ private:
     bool menuDownWasPressed = false;
     bool menuConfirmWasPressed = false;
 
-    // 0�ȏ�̐������AcenterX �𒆐S�ɂ��ĕ`���i�����ł��悢�j�B
-    // �h�A��̃X�e�[�W�ԍ��ƁA�E��̍��v�X�^�[���Ɏg���B
+    // 0以上の整数を、centerX を中心にして描く（何桁でもよい）。
+    // ドア上のステージ番号と、右上の合計スター数に使う。
     void DrawNumberCentered(int number, float centerX, float y, float size, const ColorF& color);
 
-    // ���̃h�A�ɓ���邩�B���X�e�[�W�i31�`33�j��1�`30�����ׂăN���A����ƊJ���B
+    // そのドアに入れるか。裏ステージ（31～33）は1～30をすべてクリアすると開く。
     bool IsDoorUnlocked(int stageIndex);
+    // 持っている絵具（＝スターの合計）
+    int GetPaintCount();
+
+    // 世界 world（0〜5）が開いているか
+    bool IsWorldOpen(int world);
+
+    // 世界 world を解放できる条件「必要数の絵の具の数と前の世界のクリア」を満たしているか
+    bool CanUnlockWorld(int world);
+
+    // unlockStage を最新の状態に更新する
+    void UpdateUnlockStage();
+
     void DrawDoorStars(int stageIndex, float doorCenterX, float doorY);
     void DrawPauseMenu();
 

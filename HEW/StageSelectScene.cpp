@@ -34,6 +34,7 @@ void StageSelectScene::Init()
     texGameReturn = Graphics::LoadTexture(L"assets\\Game_Modoru.png");
     texTitleReturn = Graphics::LoadTexture(L"assets\\Title_Modoru.png");
     saveData.Load();
+    UpdateUnlockStage();
 
     // ======================================
 // ドアの配置：デバッグ用の横並び
@@ -221,19 +222,8 @@ void StageSelectScene::Update()
 
     playerNearDoor = false;
 
-    // DoorCount個のドアを順番に確認します。
-    // iが0ならステージ1、iが29ならステージ30です。
-    // doorX[i] / doorY[i] を変更すると該当ステージのワールド位置が変わります。
     for (int i = 0; i < DoorCount; i++)
     {
-        // 開放されていないドア（裏ステージ）には入れない
-        const bool isUnlocked = IsDoorUnlocked(i);
-
-        if (!isUnlocked)
-        {
-            continue;
-        }
-
         const bool isNearDoor = IsOverlapping(
             player.GetX(),
             player.GetY(),
@@ -244,6 +234,46 @@ void StageSelectScene::Update()
             doorWidth + 60.0f,
             doorHeight + 60.0f
         );
+
+        const bool isUnlocked = IsDoorUnlocked(i);
+
+        if (!isUnlocked)
+        {
+            // 青以降の世界の最初のドアは、近づいてFで解放できる
+            const int world = i / 5;
+            const bool isWorldFirstDoor =
+                i < NormalStageCount && (i % 5) == 0 && world >= 1;
+
+            if (isWorldFirstDoor && isNearDoor)
+            {
+                const bool canUnlock = CanUnlockWorld(world);
+
+                // 条件を満たしているときだけ、Fキーの表示を出す
+                if (canUnlock)
+                {
+                    playerNearDoor = true;
+                }
+
+                if (fIsPressed && !fWasPressed)
+                {
+                    if (canUnlock)
+                    {
+                        saveData.SetWorldUnlocked(world, true);
+                        saveData.Save();
+                        UpdateUnlockStage();
+                        std::cout << "[解放] 世界" << (world + 1)
+                            << "を解放しました。\n";
+                    }
+                    else
+                    {
+                        std::cout << "[解放] 絵具が足りないか、前の世界が未クリアです。"
+                            << "（必要数 " << world * PaintStep
+                            << " / 所持 " << GetPaintCount() << "）\n";
+                    }
+                }
+            }
+            continue;
+        }
 
         if (isNearDoor && fIsPressed && !fWasPressed)
         {
@@ -259,15 +289,37 @@ void StageSelectScene::Update()
         }
     }
 
-    fWasPressed = fIsPressed;
+    
 }
 
 bool StageSelectScene::IsDoorUnlocked(int stageIndex)
 {
-    // 通常ステージ（1～30）はいつでも入れる
-    if (stageIndex < NormalStageCount || DebugUnlockAllStages)
+    // デバッグ：全部開く
+    if (DebugUnlockAllStages)
     {
         return true;
+    }
+
+    // 通常ステージ（1～30）
+    if (stageIndex < NormalStageCount)
+    {
+        const int world = stageIndex / 5;
+        const int slot = stageIndex % 5;
+
+        // 世界そのものが開いていなければ入れない
+        if (!IsWorldOpen(world))
+        {
+            return false;
+        }
+
+        // 世界の最初のステージは、世界が開いていれば入れる
+        if (slot == 0)
+        {
+            return true;
+        }
+
+        // それ以外は、ひとつ前のステージをクリアしていれば入れる
+        return saveData.GetStageData(stageIndex - 1).isCleared;
     }
 
     // 裏ステージ：ステージ1～30がすべてクリア済み（ゴール到達）なら開く
@@ -279,6 +331,66 @@ bool StageSelectScene::IsDoorUnlocked(int stageIndex)
         }
     }
     return true;
+}
+
+int StageSelectScene::GetPaintCount()
+{
+    int total = DebugExtraPaints;
+    for (int i = 0; i < DoorCount; i++)
+    {
+        total += saveData.GetStageData(i).earnedStars;
+    }
+    return total;
+}
+
+bool StageSelectScene::IsWorldOpen(int world)
+{
+    // 最初の世界（赤）は最初から開いている
+    if (world <= 0 || DebugUnlockAllStages)
+    {
+        return true;
+    }
+
+    // それ以外は、近づいてFで解放した世界だけ開く
+    return saveData.IsWorldUnlocked(world);
+}
+
+bool StageSelectScene::CanUnlockWorld(int world)
+{
+    if (world <= 0 || world >= 6)
+    {
+        return false;
+    }
+
+    // 絵具が足りているか
+    if (GetPaintCount() < world * PaintStep)
+    {
+        return false;
+    }
+
+    // ひとつ前の世界の5ステージを、すべてクリアしているか
+    for (int slot = 0; slot < 5; slot++)
+    {
+        if (!saveData.GetStageData((world - 1) * 5 + slot).isCleared)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void StageSelectScene::UpdateUnlockStage()
+{
+    // 開いている世界を先頭から数える（赤だけなら1、全部なら6）
+    unlockStage = 1;
+    for (int w = 1; w < 6; w++)
+    {
+        if (!IsWorldOpen(w))
+        {
+            break;
+        }
+        unlockStage = w + 1;
+    }
 }
 
 void StageSelectScene::Draw()
@@ -315,13 +427,14 @@ void StageSelectScene::Draw()
             totalDigitSize,
             Color::White);
 
+        // 世界の色：赤→青→黄→緑→紫→オレンジの順番で解放するように仮設定
         const ColorF doorColors[6] = {
             Color::Red,
+            Color::Blue,
             Color::Yellow,
             Color::Green,
-            Color::Cyan,
-            Color::Blue,
-            Color::Magenta
+            ColorF(0.6f, 0.2f, 0.85f, 1.0f),   // 紫
+            ColorF(1.0f, 0.55f, 0.0f, 1.0f)    // オレンジ
         };
 
         // 各ドアはワールド座標です。画面へ描画する際はcameraX / cameraYを引きます。
@@ -331,13 +444,9 @@ void StageSelectScene::Draw()
             const int column = i / 5;
             const bool isUnlocked = IsDoorUnlocked(i);
 
-            // ドアの色：通常ステージは方向ごとの色、裏ステージは白、未開放は暗い灰色
+            // ドアの色：通常ステージは世界の色、裏ステージは白
             ColorF doorColor = Color::White;
-            if (!isUnlocked)
-            {
-                doorColor = ColorF(0.3f, 0.3f, 0.3f, 1.0f);
-            }
-            else if (i < NormalStageCount)
+            if (i < NormalStageCount)
             {
                 doorColor = doorColors[column];
             }
@@ -362,6 +471,33 @@ void StageSelectScene::Draw()
                 doorColor
             );
 
+            // 閉じている扉は、黒い四角で覆う（のちほど鎖と鍵のスプライトに差し替える）。
+// 周囲を少し残して、世界の色が縁に見えるようにしている。
+            if (!isUnlocked)
+            {
+                const float inset = 8.0f;
+                Graphics::DrawRect(
+                    doorX[i] - cameraX + inset,
+                    doorY[i] - cameraY + inset,
+                    doorWidth - inset * 2.0f,
+                    doorHeight - inset * 2.0f,
+                    ColorF(0.0f, 0.0f, 0.0f, 1.0f));
+
+                // 世界の最初のドアには、解放に必要な絵具の数を書く。
+                // 条件を満たしていれば黄色、まだなら灰色。
+                if (i < NormalStageCount && (i % 5) == 0 && column >= 1)
+                {
+                    const bool ready = CanUnlockWorld(column);
+                    DrawNumberCentered(
+                        column * PaintStep,
+                        doorX[i] - cameraX + doorWidth * 0.5f,
+                        doorY[i] - cameraY + doorHeight * 0.5f - 20.0f,
+                        20.0f,
+                        ready ? Color::Yellow
+                        : ColorF(0.7f, 0.7f, 0.7f, 1.0f));
+                }
+            }
+
             // ドアの上に、上から「ステージ番号」「星3つ」の順で表示する
             DrawDoorStars(
                 i,
@@ -375,6 +511,16 @@ void StageSelectScene::Draw()
                 20.0f,
                 isUnlocked ? Color::White : ColorF(0.5f, 0.5f, 0.5f, 1.0f));
         }
+        //開放段階で見た目が変わる装飾。
+        // 開放段階に合わせて、世界の色が1つずつ増えていく。
+        // 本番では、この DrawImage のテクスチャを装飾スプライトに差し替える。
+        Graphics::DrawImage(
+            1380.0f - cameraX,
+            930.0f - cameraY,
+            60.0f,
+            60.0f,
+            texWhite,
+            doorColors[unlockStage - 1]);
     }
 
     player.Draw(cameraX, cameraY);

@@ -24,6 +24,29 @@ void SaveData::ResetAll()
     {
         stageDataList[i] = StageSaveData{};
     }
+
+    for (int w = 0; w < 6; w++)
+    {
+        worldUnlockedList[w] = false;
+    }
+}
+
+bool SaveData::IsWorldUnlocked(int world) const
+{
+    if (world < 0 || world >= 6)
+    {
+        return false;
+    }
+    return worldUnlockedList[world];
+}
+
+void SaveData::SetWorldUnlocked(int world, bool unlocked)
+{
+    if (world < 0 || world >= 6)
+    {
+        return;
+    }
+    worldUnlockedList[world] = unlocked;
 }
 
 /**
@@ -63,6 +86,14 @@ bool SaveData::Save() {
              << (stageDataList[i].star3_time ? 1 : 0) << ","
              << stageDataList[i].earnedStars << "\n";
     }
+
+    // 解放済みの世界の行（worlds,0,1,0,0,0,0）
+    file << "worlds";
+    for (int w = 0; w < 6; w++)
+    {
+        file << "," << (worldUnlockedList[w] ? 1 : 0);
+    }
+    file << "\n";
 
     file.close();
     std::cout << "[SaveData] savedata.csvへセーブしました。\n";
@@ -120,6 +151,16 @@ bool SaveData::Load() {
             while (std::getline(stream, value, ','))
             {
                 fields.push_back(value);
+            }
+
+            // 解放済みの世界の行
+            if (fields.size() == 7 && fields[0] == "worlds")
+            {
+                for (int w = 0; w < 6; w++)
+                {
+                    worldUnlockedList[w] = (fields[w + 1] == "1");
+                }
+                continue;
             }
 
             if (fields.size() != 6)

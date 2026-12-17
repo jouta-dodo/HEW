@@ -309,7 +309,24 @@ void ActionScene::Update()
         {
             session.clearStarCollected = true;
 
-            if (tickManager.GetTickLoopCount() <= 5)
+            // スター3は、ステージの 設定.csv の条件で判定する
+            bool star3Cleared = false;
+
+            if (session.settings.star3Type ==
+                StageSettings::Star3Type::BlockCount)
+            {
+                star3Cleared =
+                    session.simulator.GetPlacedBlockCount() <=
+                    session.settings.star3Value;
+            }
+            else
+            {
+                star3Cleared =
+                    tickManager.GetTickLoopCount() <=
+                    session.settings.star3Value;
+            }
+
+            if (star3Cleared)
             {
                 session.tickStarCollected = true;
             }

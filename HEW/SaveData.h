@@ -20,6 +20,7 @@ private:
     std::string legacySaveFileName = "savedata.txt"; ///< 従来の保存先ファイル名（テキスト形式）
     std::vector<StageSaveData> stageDataList;  ///< 全ステージ分のセーブデータリスト
     const int maxStages = 33;                  ///< 管理する最大ステージ数
+    bool worldUnlockedList[6] = {};            ///< 解放済みの世界、赤は既に開いているようになっている
 
 public:
     //コンストラクタ（最大ステージ数分のデータを初期化）
@@ -45,6 +46,10 @@ public:
     //return bool 成功した場合はtrue、ファイルが存在しない等の場合はfalse
 
     bool Load();
+
+    // 世界を解放済みに、セーブにも保存すゆ
+    bool IsWorldUnlocked(int world) const;
+    void SetWorldUnlocked(int world, bool unlocked);
 
 
     //デバッグ用：現在の全ステージのセーブ状況をコンソールに出力する
