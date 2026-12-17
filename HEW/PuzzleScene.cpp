@@ -540,6 +540,7 @@ void PuzzleScene::Draw()
                     const float frameX = drawX + cellSize - frameWidth / 2;
                     const float frameY = drawY + cellSize - frameWidth / 2;
 
+                    //枠線の縦の描画
                     if (localX < 2)
                     {
                         if (block.shape[localY][localX] != block.shape[localY][comparisonX])
@@ -547,7 +548,18 @@ void PuzzleScene::Draw()
                             Graphics::DrawRect(frameX, drawY, frameWidth, cellSize, Color::White);
                         }
                     }
+                    //範囲外の左側
+                    if (localX == 0 && block.shape[localY][localX] == 1)
+                    {
+                        Graphics::DrawRect(drawX, drawY, frameWidth, cellSize, Color::White);
+                    }
+                    //範囲外の右側
+                    if (localX == 2 && block.shape[localY][localX] == 1)
+                    {
+                        Graphics::DrawRect(frameX, drawY, frameWidth, cellSize, Color::White);
+                    }
 
+                    //枠線の横の描画
                     if (localY < 2)
                     {
                         if (block.shape[localY][localX] != block.shape[comparisonY][localX])
@@ -555,6 +567,17 @@ void PuzzleScene::Draw()
                             Graphics::DrawRect(drawX, frameY, cellSize, frameWidth, Color::White);
                         }
                     }
+                    //範囲外の上側
+                    if (localY == 0 && block.shape[localY][localX] == 1)
+                    {
+                        Graphics::DrawRect(drawX, drawY, cellSize, frameWidth, Color::White);
+                    }
+                    //範囲外の下側
+                    if (localY == 2 && block.shape[localY][localX] == 1)
+                    {
+                        Graphics::DrawRect(drawX, frameY, cellSize, frameWidth, Color::White);
+                    }
+
                 }
             }
         }
