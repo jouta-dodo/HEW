@@ -7,8 +7,9 @@
 // ==========================================
 namespace PuzzleConstants
 {
-	constexpr float CellSize = 70.0f;
-	constexpr float CellSpacing = 6.0f;
+	constexpr float CellSize = 75.0f;
+	constexpr float CellSpacing = 0.0f;
+	//constexpr float CellSpacing = 6.0f;
 	constexpr float RightMargin = 100.0f;
 	constexpr float FrameWidth = 4.0f;
 	constexpr float WindowWidth = 1280.0f;

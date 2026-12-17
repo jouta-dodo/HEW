@@ -54,6 +54,7 @@ private:
 
     ComPtr<ID3D11ShaderResourceView> texPlayer;
     ComPtr<ID3D11ShaderResourceView> texWhite;
+    //ComPtr<ID3D11ShaderResourceView> texBlock;
     ComPtr<ID3D11ShaderResourceView> texSelect;
     ComPtr<ID3D11ShaderResourceView> texAction;
     ComPtr<ID3D11ShaderResourceView> texReset;

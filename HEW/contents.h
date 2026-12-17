@@ -12,7 +12,8 @@ static constexpr int upperBlockSize = 50;
 
 static constexpr int lowerWidth = 11;
 static constexpr int lowerHeight = 7;
-static constexpr float lowerSpace = 5.0f;
+static constexpr float lowerSpace = 0.0f;
+//static constexpr float lowerSpace = 5.0f;
 static constexpr int lowerBlockState = 2;
 static constexpr int lowerUnselected = 0;
 static constexpr int lowerSelected = 1;
