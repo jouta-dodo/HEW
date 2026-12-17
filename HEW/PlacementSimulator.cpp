@@ -133,8 +133,6 @@ void PlacementSimulator::MoveSelection(int dx, int dy)
 
         for (size_t i = 0; i < sourceBlocks.size(); i++)
         {
-            //if (!sourceAvailable[i]) continue;
-
             int candidateX = static_cast<int>(i % 3) * 4 + 1;
             int candidateY = 4 + static_cast<int>(i / 3) * 4 + 1;
             int diffX = candidateX - currentX;

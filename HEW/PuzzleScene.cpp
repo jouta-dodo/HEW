@@ -112,6 +112,7 @@ void PuzzleScene::Update()
         if (Input::IsKeyPressed(Key::D) || Input::IsKeyPressed(Key::Right))
         {
             //Audio::PlaySE(L"SE_Select");
+            //ボタン選択の右側で右を入力したらブロックの選択画面に行く
             if (selectedButtonIndex == 2)
             {
                 simulator.SetSelectPhase();
