@@ -10,6 +10,134 @@
 #include <utility>
 #include <cmath>
 
+// ===== リザルト画面の演出用 =====
+namespace
+{
+    // 演出のタイミング（フレーム数。60で1秒）
+    constexpr int ResultDimFrames = 30;          // 画面が暗くなる
+    constexpr int ResultTitleStart = 30;         // タイトルが出始める
+    constexpr int ResultTitleFrames = 20;
+    constexpr int ResultRowStart = 60;           // 1行目が出る
+    constexpr int ResultRowInterval = 25;        // 次の行までの間隔
+    constexpr int ResultRowFrames = 14;
+    constexpr int ResultButtonsStart = 145;      // ボタンが出始める
+    constexpr int ResultButtonsFrames = 15;
+    constexpr int ResultButtonsActiveFrame = 160; // ここから操作できる
+
+    float Progress(int frame, int start, int length)
+    {
+        float t = static_cast<float>(frame - start) / static_cast<float>(length);
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        return t;
+    }
+
+    // 画像の大きさ（ピクセル）を調べる
+    bool GetTextureSize(
+        const ComPtr<ID3D11ShaderResourceView>& srv, float& w, float& h)
+    {
+        if (srv.Get() == nullptr)
+        {
+            return false;
+        }
+
+        ComPtr<ID3D11Resource> resource;
+        srv->GetResource(&resource);
+
+        ComPtr<ID3D11Texture2D> texture;
+        if (FAILED(resource.As(&texture)))
+        {
+            return false;
+        }
+
+        D3D11_TEXTURE2D_DESC desc = {};
+        texture->GetDesc(&desc);
+        w = static_cast<float>(desc.Width);
+        h = static_cast<float>(desc.Height);
+        return true;
+    }
+
+    // 画像を target に近づける倍率。小さい画像は整数倍（ドット絵がにじまない）、
+    // 大きい画像は縮小する。
+    float FitScale(float size, float target)
+    {
+        if (size <= 0.0f)
+        {
+            return 1.0f;
+        }
+        if (size >= target)
+        {
+            return target / size;
+        }
+        const float s = std::floor(target / size);
+        return s < 1.0f ? 1.0f : s;
+    }
+
+    // 5x7 のドット文字（35文字 = 7行 x 5列。# が塗る場所）
+    const char* GlyphOf(char ch)
+    {
+        switch (ch)
+        {
+        case 'S': return ".####" "#...." "#...." ".###." "....#" "....#" "####.";
+        case 'T': return "#####" "..#.." "..#.." "..#.." "..#.." "..#.." "..#..";
+        case 'A': return ".###." "#...#" "#...#" "#####" "#...#" "#...#" "#...#";
+        case 'G': return ".###." "#...#" "#...." "#.###" "#...#" "#...#" ".###.";
+        case 'E': return "#####" "#...." "#...." "####." "#...." "#...." "#####";
+        case 'C': return ".###." "#...#" "#...." "#...." "#...." "#...#" ".###.";
+        case 'L': return "#...." "#...." "#...." "#...." "#...." "#...." "#####";
+        case 'R': return "####." "#...#" "#...#" "####." "#.#.." "#..#." "#...#";
+        case '!': return "..#.." "..#.." "..#.." "..#.." "..#.." "....." "..#..";
+        default:  return nullptr;   // 空白など
+        }
+    }
+
+    // ドット文字を描く。cell は1ドットの大きさ。幅を返す。
+    float DrawPixelText(const char* text, float x, float y, float cell, const ColorF& color)
+    {
+        float cursorX = x;
+
+        for (const char* p = text; *p != '\0'; ++p)
+        {
+            const char* glyph = GlyphOf(*p);
+
+            if (glyph == nullptr)
+            {
+                cursorX += cell * 4.0f;
+                continue;
+            }
+
+            for (int row = 0; row < 7; ++row)
+            {
+                int col = 0;
+                while (col < 5)
+                {
+                    if (glyph[row * 5 + col] != '#')
+                    {
+                        ++col;
+                        continue;
+                    }
+
+                    // 横につながっているドットは、1つの四角にまとめる
+                    int end = col;
+                    while (end < 5 && glyph[row * 5 + end] == '#')
+                    {
+                        ++end;
+                    }
+
+                    Graphics::DrawRect(
+                        cursorX + col * cell, y + row * cell,
+                        (end - col) * cell, cell, color);
+                    col = end;
+                }
+            }
+
+            cursorX += cell * 6.0f;
+        }
+
+        return cursorX - x - cell;
+    }
+}
+
 namespace
 {
     // 色付きオブジェクトが、いま判定中の色かどうか。
@@ -104,6 +232,14 @@ void ActionScene::Init()
     texPlayer = Graphics::LoadTexture(L"assets\\tama.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
 
+    // リザルト画面の画像。ファイルが無ければ nullptr になり、仮の見た目になる
+    texResultTitle = Graphics::LoadTexture(L"assets\\Result_Title.png");
+    texResultLabel[0] = Graphics::LoadTexture(L"assets\\Result_Label1.png");
+    texResultLabel[1] = Graphics::LoadTexture(L"assets\\Result_Label2.png");
+    texResultLabel[2] = Graphics::LoadTexture(L"assets\\Result_Label3.png");
+    texResultSelect = Graphics::LoadTexture(L"assets\\Result_Select.png");
+    texResultRetry = Graphics::LoadTexture(L"assets\\Result_Retry.png");
+
     player.Init(texPlayer);
     ResetPlayerToStart();
 
@@ -118,6 +254,8 @@ void ActionScene::Init()
 
     cameraX = 0.0f;
     resultShown = false;
+    resultFrame = 0;
+    resultSelection = 0;
     rWasPressed = false;
 
     system("cls");
@@ -130,18 +268,52 @@ void ActionScene::Update()
     StageSession& session = *m_session;
     const StageGrid& stageGrid = session.stageGrid;
 
-    // リザルト表示中は、Spaceでステージセレクトへ
+    // リザルトの最中。演出のあと、ボタンで「セレクトへ」「もう一度」を選ぶ
     if (resultShown)
     {
-        if (Input::IsKeyPressed(Key::Space))
+        ++resultFrame;
+
+        const bool confirm =
+            Input::IsKeyPressed(Key::Space) ||
+            Input::IsKeyPressed(Key::Enter);
+
+        // 演出の途中でSpace/Enterを押すと、最後まで飛ばす
+        if (resultFrame < ResultButtonsActiveFrame)
         {
-            SceneManager::ChangeScene(new StageSelectScene());
+            if (confirm)
+            {
+                resultFrame = ResultButtonsActiveFrame;
+            }
+            return;
+        }
+
+        if (Input::IsKeyPressed(Key::Left) || Input::IsKeyPressed(Key::A))
+        {
+            resultSelection = 0;
+        }
+        if (Input::IsKeyPressed(Key::Right) || Input::IsKeyPressed(Key::D))
+        {
+            resultSelection = 1;
+        }
+
+        if (confirm)
+        {
+            if (resultSelection == 0)
+            {
+                SceneManager::ChangeScene(new StageSelectScene());
+            }
+            else
+            {
+                // もう一度：同じステージを、最初のパズルから
+                SceneManager::ChangeScene(new PuzzleScene(
+                    std::make_shared<StageSession>(m_session->stageIndex)));
+            }
         }
 
         return;
     }
 
-    
+
 
     // 当たり判定になる足場を集める。
     std::vector<Player::Solid> solids;
@@ -333,6 +505,8 @@ void ActionScene::Update()
 
             session.SaveProgress();
             resultShown = true;
+            resultFrame = 0;
+            resultSelection = 0;
         }
     }
 }
@@ -518,90 +692,142 @@ void ActionScene::Draw()
 void ActionScene::DrawResultOverlay()
 {
     const StageSession& session = *m_session;
-    const int collectedCount = session.CollectedStarCount();
+    const int f = resultFrame;
 
-    const float panelX = 300.0f;
-    const float panelY = 120.0f;
-    const float panelWidth = 680.0f;
-    const float panelHeight = 440.0f;
+    const float screenW = 1280.0f;
+    const float screenH = 720.0f;
 
-    // 背景パネル
-    Graphics::DrawRect(
-        panelX,
-        panelY,
-        panelWidth,
-        panelHeight,
-        ColorF(0.08f, 0.08f, 0.12f, 0.95f));
+    // 1. 画面を暗くする
+    const float dim = Progress(f, 0, ResultDimFrames);
+    Graphics::DrawRect(0.0f, 0.0f, screenW, screenH,
+        ColorF(0.0f, 0.0f, 0.0f, 0.82f * dim));
 
-    // パネルの枠
-    const float border = 8.0f;
-
-    Graphics::DrawRect(panelX, panelY, panelWidth, border, Color::Yellow);
-    Graphics::DrawRect(
-        panelX, panelY + panelHeight - border,
-        panelWidth, border, Color::Yellow);
-    Graphics::DrawRect(panelX, panelY, border, panelHeight, Color::Yellow);
-    Graphics::DrawRect(
-        panelX + panelWidth - border, panelY,
-        border, panelHeight, Color::Yellow);
-
-    // タイトルバー
-    Graphics::DrawRect(
-        panelX + 150.0f,
-        panelY + 45.0f,
-        380.0f,
-        18.0f,
-        Color::White);
-
-    // 3種類のスター
-    const float starSize = 68.0f;
-    const float starY = panelY + 145.0f;
-    const float firstStarX = panelX + 125.0f;
-
-    const bool stars[3] = {
-        session.stageStarCollected,
-        session.clearStarCollected,
-        session.tickStarCollected
-    };
-
-    for (int i = 0; i < 3; i++)
+    // 2. タイトル「STAGE CLEAR!」（画像があれば画像、無ければ仮のドット文字）
+    const float titleAlpha = Progress(f, ResultTitleStart, ResultTitleFrames);
+    float imgW = 0.0f;
+    float imgH = 0.0f;
+    if (titleAlpha > 0.0f && GetTextureSize(texResultTitle, imgW, imgH))
     {
-        StageDraw::DrawPaint(
-            texPaints,
-            StageDraw::WorldOfStage(session.stageIndex),
-            stars[i],
-            firstStarX + i * 150.0f,
-            starY,
-            starSize);
+        // 画像（Result_Title.png）。画像の大きさのまま、上の中央に置く
+        const float drawW = imgW;
+        const float drawH = imgH;
+
+        Graphics::DrawImage(
+            (screenW - drawW) * 0.5f, 60.0f, drawW, drawH,
+            texResultTitle, ColorF(1.0f, 1.0f, 1.0f, titleAlpha));
+    }
+    else if (titleAlpha > 0.0f)
+    {
+        const char* title = "STAGE CLEAR!";
+        const float cell = 9.0f;
+
+        // 幅を測ってから、中央にそろえる
+        const float titleWidth = 70.0f * cell;
+        const float titleX = (screenW - titleWidth) * 0.5f;
+        const float titleY = 70.0f;
+
+        DrawPixelText(title, titleX + 5.0f, titleY + 5.0f, cell,
+            ColorF(0.35f, 0.1f, 0.0f, titleAlpha));
+        DrawPixelText(title, titleX, titleY, cell,
+            ColorF(1.0f, 0.55f, 0.1f, titleAlpha));
     }
 
-    // 獲得数 / 3
-    StageDraw::DrawDigit(
-        collectedCount,
-        panelX + 245.0f,
-        panelY + 285.0f,
-        52.0f,
-        Color::Yellow);
+    // 3. 3つのスターの結果を、上から順に出す
+    //    順番は「ステージクリア」「ステージ内獲得」「ティック以内にクリア」
+    const bool got[3] = {
+        session.clearStarCollected,
+        session.stageStarCollected,
+        session.tickStarCollected
+    };
+    const int world = StageDraw::WorldOfStage(session.stageIndex);
 
-    Graphics::DrawRect(
-        panelX + 345.0f,
-        panelY + 310.0f,
-        40.0f,
-        7.0f,
-        Color::White);
+    const float paintSize = 68.0f;
+    const float rowX = 380.0f;
+    const float rowTop = 215.0f;
+    const float rowPitch = 100.0f;
 
-    StageDraw::DrawDigit(
-        3,
-        panelX + 425.0f,
-        panelY + 285.0f,
-        52.0f,
-        Color::White);
-    
-    // スペースキー待機表示
-    Graphics::DrawRect(
-        panelX + 120.0f,
-        panelY + 385.0f,
-        440.0f,
-        18.0f,
-        Color::Green);
+    for (int i = 0; i < 3; ++i)
+    {
+        const float p = Progress(f, ResultRowStart + i * ResultRowInterval, ResultRowFrames);
+        if (p <= 0.0f)
+        {
+            continue;
+        }
+
+        const float rowY = rowTop + i * rowPitch;
+
+        // 絵具は、小さいところから大きくなって出る
+        const float size = paintSize * p;
+        StageDraw::DrawPaint(
+            texPaints, world, got[i],
+            rowX + (paintSize - size) * 0.5f,
+            rowY + (paintSize - size) * 0.5f,
+            size);
+
+        // 文字。画像（Result_Label1～3.png）があれば画像、無ければ仮の白い帯。
+        // どちらも左から伸びて出る。取れていないスターは暗くする
+        const ColorF labelColor = got[i]
+            ? ColorF(1.0f, 1.0f, 1.0f, 1.0f)
+            : ColorF(0.45f, 0.45f, 0.45f, 1.0f);
+
+        float labelW = 0.0f;
+        float labelH = 0.0f;
+        if (GetTextureSize(texResultLabel[i], labelW, labelH))
+        {
+            // 高さが約40pxになる倍率。絵具の高さの中央にそろえる
+            const float scale = FitScale(labelH, 40.0f);
+            const float drawW = labelW * scale;
+            const float drawH = labelH * scale;
+
+            Graphics::DrawImageUV(
+                rowX + 100.0f, rowY + (paintSize - drawH) * 0.5f,
+                drawW * p, drawH,
+                texResultLabel[i], 0.0f, 0.0f, p, 1.0f, labelColor);
+        }
+        else
+        {
+            Graphics::DrawRect(rowX + 100.0f, rowY + 23.0f, 420.0f * p, 22.0f, labelColor);
+        }
+    }
+
+    // 4. ボタン2つ（セレクトへ／もう一度）
+    const float buttonAlpha = Progress(f, ResultButtonsStart, ResultButtonsFrames);
+    if (buttonAlpha > 0.0f)
+    {
+        const float buttonW = 240.0f;
+        const float buttonH = 64.0f;
+        const float buttonGap = 60.0f;
+        const float buttonY = 540.0f;
+        const float firstX = (screenW - (buttonW * 2.0f + buttonGap)) * 0.5f;
+
+        for (int b = 0; b < 2; ++b)
+        {
+            const float x = firstX + b * (buttonW + buttonGap);
+
+            // 選んでいるボタンには、水色の枠
+            if (b == resultSelection)
+            {
+                Graphics::DrawRect(x - 6.0f, buttonY - 6.0f,
+                    buttonW + 12.0f, buttonH + 12.0f,
+                    ColorF(0.0f, 1.0f, 1.0f, buttonAlpha));
+            }
+
+            // ボタンの画像（Result_Select.png / Result_Retry.png）。
+            // 白い背景と文字を含めた画像を、ボタンの大きさに合わせて描く。
+            // 画像が無ければ、仮の白い四角。
+            const ComPtr<ID3D11ShaderResourceView>& buttonTex =
+                (b == 0) ? texResultSelect : texResultRetry;
+
+            if (buttonTex.Get() != nullptr)
+            {
+                Graphics::DrawImage(x, buttonY, buttonW, buttonH,
+                    buttonTex, ColorF(1.0f, 1.0f, 1.0f, buttonAlpha));
+            }
+            else
+            {
+                Graphics::DrawRect(x, buttonY, buttonW, buttonH,
+                    ColorF(1.0f, 1.0f, 1.0f, buttonAlpha));
+            }
+        }
+    }
 }

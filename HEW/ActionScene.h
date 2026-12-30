@@ -61,6 +61,12 @@ private:
 
     ComPtr<ID3D11ShaderResourceView> texPaints;
 
+    // リザルト画面の画像（assets に置く。無ければ仮の見た目になる）
+    ComPtr<ID3D11ShaderResourceView> texResultTitle;     // Result_Title.png
+    ComPtr<ID3D11ShaderResourceView> texResultLabel[3];  // Result_Label1～3.png
+    ComPtr<ID3D11ShaderResourceView> texResultSelect;    // Result_Select.png
+    ComPtr<ID3D11ShaderResourceView> texResultRetry;     // Result_Retry.png
+
     Player player;
 
     // ティックと判定は、アクション画面だけが持つ。
@@ -70,5 +76,10 @@ private:
 
     float cameraX = 0.0f;
     bool resultShown = false;
+
+    // リザルトの演出。resultFrame は、ゴールしてからのフレーム数（60で1秒）。
+    // resultSelection は、下のボタンの選択（0=セレクトへ、1=もう一度）。
+    int resultFrame = 0;
+    int resultSelection = 0;
     bool rWasPressed = false;
 };
