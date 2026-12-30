@@ -66,6 +66,9 @@ public:
 	//‰æ‘œ“\‚è•t‚¯‚Ì‚â‚Â
 	static ComPtr<ID3D11ShaderResourceView> LoadTexture(const wchar_t* filename);
 	static void DrawImage(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView> texture, const ColorF& color = Color::White);
+	
+	// sprite sheet: draw only the part (u0,v0)-(u1,v1) of the texture (0.0 to 1.0)
+	static void DrawImageUV(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView> texture, float u0, float v0, float u1, float v1, const ColorF& color = Color::White);
 
 private:
 	static ComPtr<ID3D11Device> s_device;

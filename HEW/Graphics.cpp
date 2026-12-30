@@ -263,6 +263,12 @@ void Graphics::DrawRect(float x, float y, float w, float h, const ColorF& color)
 
 void Graphics::DrawImage(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView> texture, const ColorF& color)
 {
+	// whole texture: UV 0 to 1
+	DrawImageUV(x, y, w, h, texture, 0.0f, 0.0f, 1.0f, 1.0f, color);
+}
+
+void Graphics::DrawImageUV(float x, float y, float w, float h, ComPtr<ID3D11ShaderResourceView> texture, float u0, float v0, float u1, float v1, const ColorF& color)
+{
 	if (!s_context || !s_vertexBuffer || !texture)return;
 
 	float fWidth = (float)s_screenWidth;
@@ -275,10 +281,10 @@ void Graphics::DrawImage(float x, float y, float w, float h, ComPtr<ID3D11Shader
 
 	Vertex vertices[4] =
 	{
-		{left,top,0.0f,color.r,color.g,color.b,color.a,0.0f,0.0f},
-		{right,top,0.0f,color.r,color.g,color.b,color.a,1.0f,0.0f},
-		{left,bottom,0.0f,color.r,color.g,color.b,color.a,0.0f,1.0f},
-		{right,bottom,0.0f,color.r,color.g,color.b,color.a,1.0f,1.0f}
+		{left,top,0.0f,color.r,color.g,color.b,color.a,u0,v0},
+		{right,top,0.0f,color.r,color.g,color.b,color.a,u1,v0},
+		{left,bottom,0.0f,color.r,color.g,color.b,color.a,u0,v1},
+		{right,bottom,0.0f,color.r,color.g,color.b,color.a,u1,v1}
 	};
 
 	D3D11_MAPPED_SUBRESOURCE mappedResource;

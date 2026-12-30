@@ -113,6 +113,167 @@ namespace StageDraw
         DrawDigit(3, x + 84.0f, y, digitSize, Color::White);
     }
 
+    int WorldOfStage(int stageIndex)
+    {
+        if (stageIndex < 0)
+        {
+            return 0;
+        }
+        if (stageIndex >= 30)
+        {
+            return 6;
+        }
+        return stageIndex / 5;
+    }
+
+    void DrawPaint(
+        const ComPtr<ID3D11ShaderResourceView>& texPaints,
+        int world,
+        bool collected,
+        float x,
+        float y,
+        float size)
+    {
+        if (texPaints.Get() == nullptr)
+        {
+            return;
+        }
+
+        // 世界 → シートの何枚目か（赤・青・黄・緑・紫・オレンジ・虹）
+        static const int worldFrame[7] = { 1, 2, 3, 6, 4, 5, 8 };
+        const int sheetFrames = 9;
+
+        int frame = 0;  // 0枚目は灰色
+        if (collected)
+        {
+            // 範囲外の世界は赤にする
+            const int w = (world >= 0 && world < 7) ? world : 0;
+            frame = worldFrame[w];
+        }
+
+        const float u0 = static_cast<float>(frame) / sheetFrames;
+        const float u1 = static_cast<float>(frame + 1) / sheetFrames;
+
+        Graphics::DrawImageUV(x, y, size, size, texPaints, u0, 0.0f, u1, 1.0f);
+    }
+
+    void DrawPaintRow(
+        const ComPtr<ID3D11ShaderResourceView>& texPaints,
+        int world,
+        bool star1,
+        bool star2,
+        bool star3,
+        float x,
+        float y,
+        float size,
+        float gap)
+    {
+        const bool collected[3] = { star1, star2, star3 };
+
+        for (int i = 0; i < 3; i++)
+        {
+            DrawPaint(texPaints, world, collected[i],
+                x + i * (size + gap), y, size);
+        }
+    }
+
+    void DrawGate(
+        const ComPtr<ID3D11ShaderResourceView>& texGates,
+        int world,
+        bool dark,
+        float x,
+        float y,
+        float size)
+    {
+        if (texGates.Get() == nullptr)
+        {
+            return;
+        }
+
+        // 世界 → シートの何枚目か（赤・青・黄・緑・紫・オレンジ・虹）
+        static const int worldFrame[7] = { 0, 1, 2, 5, 3, 4, 7 };
+        const int sheetFrames = 8;
+
+        int frame = 6;  // 6枚目は黒い扉
+        if (!dark)
+        {
+            const int w = (world >= 0 && world < 7) ? world : 0;
+            frame = worldFrame[w];
+        }
+
+        const float u0 = static_cast<float>(frame) / sheetFrames;
+        const float u1 = static_cast<float>(frame + 1) / sheetFrames;
+
+        Graphics::DrawImageUV(x, y, size, size, texGates, u0, 0.0f, u1, 1.0f);
+    }
+
+    void DrawLock(
+        const ComPtr<ID3D11ShaderResourceView>& texLock,
+        int frame,
+        float x,
+        float y,
+        float size)
+    {
+        if (texLock.Get() == nullptr)
+        {
+            return;
+        }
+
+        const int sheetFrames = 2;
+        const int f = (frame >= 0 && frame < sheetFrames) ? frame : 0;
+
+        const float u0 = static_cast<float>(f) / sheetFrames;
+        const float u1 = static_cast<float>(f + 1) / sheetFrames;
+
+        Graphics::DrawImageUV(x, y, size, size, texLock, u0, 0.0f, u1, 1.0f);
+    }
+
+    void DrawRainbowGate(
+        const ComPtr<ID3D11ShaderResourceView>& texGates,
+        const ComPtr<ID3D11ShaderResourceView>& texParts,
+        const bool cleared[6],
+        float x,
+        float y,
+        float size)
+    {
+        int count = 0;
+        for (int w = 0; w < 6; w++)
+        {
+            if (cleared[w])
+            {
+                count++;
+            }
+        }
+
+        // 全部そろったら、完成した虹の扉
+        if (count == 6)
+        {
+            DrawGate(texGates, 6, false, x, y, size);
+            return;
+        }
+
+        // 黒い扉の上に、世界の順に、色の部品を重ねる
+        DrawGate(texGates, 6, true, x, y, size);
+
+        if (texParts.Get() == nullptr)
+        {
+            return;
+        }
+
+        for (int w = 0; w < 6; w++)
+        {
+            if (!cleared[w])
+            {
+                continue;
+            }
+
+            const float u0 = static_cast<float>(w) / 6.0f;
+            const float u1 = static_cast<float>(w + 1) / 6.0f;
+
+            Graphics::DrawImageUV(x, y, size, size, texParts, u0, 0.0f, u1, 1.0f);
+        }
+    }
+
     void DrawStage(
         const StageGrid& stage,
         const ComPtr<ID3D11ShaderResourceView>& texWhite,
@@ -162,18 +323,43 @@ namespace StageDraw
                 Color::Gray);
         }
 
-        // スター1
+        
+         // スター1：絵具の画像
         if (!starCollected)
         {
             const StageGrid::Rect star = stage.GetStar();
 
-            Graphics::DrawImage(
-                ScreenX(view, stage.ToWorldX(star.x)),
-                ScreenY(view, stage.ToWorldY(star.y)),
-                stage.ToWorldSize(star.width) * s,
-                stage.ToWorldSize(star.height) * s,
-                texWhite,
-                Color::Yellow);
+            const float starX = ScreenX(view, stage.ToWorldX(star.x));
+            const float starY = ScreenY(view, stage.ToWorldY(star.y));
+            const float starW = stage.ToWorldSize(star.width) * s;
+            const float starH = stage.ToWorldSize(star.height) * s;
+
+            if (view.texPaints.Get() != nullptr)
+            {
+                // 17pxの整数倍にして、スターの枠の中央に置く
+                const float worldW = stage.ToWorldSize(star.width);
+                const float worldH = stage.ToWorldSize(star.height);
+                const float worldSide = (worldW < worldH) ? worldW : worldH;
+
+                const int k = static_cast<int>(worldSide / 17.0f);
+                const float drawSide =
+                    ((k >= 1) ? 17.0f * k : worldSide) * s;
+
+                DrawPaint(
+                    view.texPaints,
+                    view.world,
+                    true,
+                    starX + (starW - drawSide) * 0.5f,
+                    starY + (starH - drawSide) * 0.5f,
+                    drawSide);
+            }
+            else
+            {
+                Graphics::DrawImage(
+                    starX, starY, starW, starH,
+                    texWhite,
+                    Color::Yellow);
+            }
         }
 
         // 色付きオブジェクト。判定中の色と同じ色のものだけ光る。

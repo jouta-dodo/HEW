@@ -59,6 +59,8 @@ private:
     ComPtr<ID3D11ShaderResourceView> texPlayer;
     ComPtr<ID3D11ShaderResourceView> texWhite;
 
+    ComPtr<ID3D11ShaderResourceView> texPaints;
+
     Player player;
 
     // ティックと判定は、アクション画面だけが持つ。

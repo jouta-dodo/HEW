@@ -421,6 +421,8 @@ void ActionScene::Draw()
         ? texWhite
         : texPlayer;
 
+    texPaints = Graphics::LoadTexture(L"assets\\Paints-Sheet.png");
+
     BlockCell currentGrid[GRID_WIDTH][GRID_HEIGHT];
     session.simulator.GetCurrentGridData(currentGrid);
 
@@ -462,6 +464,9 @@ void ActionScene::Draw()
     view.scale = stageScale;
     view.worldWidth = frameW / stageScale;
 
+    view.texPaints = texPaints;
+    view.world = StageDraw::WorldOfStage(session.stageIndex);
+
     StageDraw::DrawStage(
         session.stageGrid,
         texWhite,
@@ -490,16 +495,17 @@ void ActionScene::Draw()
         session.tickStarCollected
     };
 
-    const float starSize = 90.0f;
-    const float starX = 1209.0f - starSize * 0.5f;
+    // 絵具のスプライトは17x17。5倍にして、ドットをそろえる
+    const float paintSize = 85.0f;
+    const float paintX = 1209.0f - paintSize * 0.5f;
+    const int paintWorld = StageDraw::WorldOfStage(session.stageIndex);
 
     for (int i = 0; i < 3; ++i)
     {
-        const float starY = 359.0f + (i - 1) * 131.5f - starSize * 0.5f;
+        const float paintY = 359.0f + (i - 1) * 131.5f - paintSize * 0.5f;
 
-        Graphics::DrawRect(
-            starX, starY, starSize, starSize,
-            starOn[i] ? Color::Yellow : ColorF(0.30f, 0.30f, 0.30f, 1.0f));
+        StageDraw::DrawPaint(
+            texPaints, paintWorld, starOn[i], paintX, paintY, paintSize);
     }
 
     // リザルトは一番手前に描く
@@ -548,7 +554,7 @@ void ActionScene::DrawResultOverlay()
         Color::White);
 
     // 3種類のスター
-    const float starSize = 64.0f;
+    const float starSize = 68.0f;
     const float starY = panelY + 145.0f;
     const float firstStarX = panelX + 125.0f;
 
@@ -560,18 +566,13 @@ void ActionScene::DrawResultOverlay()
 
     for (int i = 0; i < 3; i++)
     {
-        const ColorF starColor =
-            stars[i]
-            ? Color::Yellow
-            : ColorF(0.25f, 0.25f, 0.25f, 1.0f);
-
-        Graphics::DrawImage(
+        StageDraw::DrawPaint(
+            texPaints,
+            StageDraw::WorldOfStage(session.stageIndex),
+            stars[i],
             firstStarX + i * 150.0f,
             starY,
-            starSize,
-            starSize,
-            texWhite,
-            starColor);
+            starSize);
     }
 
     // 獲得数 / 3

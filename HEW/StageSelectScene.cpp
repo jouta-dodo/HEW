@@ -1,12 +1,12 @@
-#include "StageSelectScene.h"
-#include "PuzzleScene.h"      //GameScene.h‚Ì‘ã‚í‚è
-#include "StageSession.h"     //’Ç‰Á
+ï»¿#include "StageSelectScene.h"
+#include "PuzzleScene.h"      //GameScene.hã®ä»£ã‚ã‚Š
+#include "StageSession.h"     //è¿½åŠ 
 #include "TitleScene.h"
 #include "PuzzleConstants.h"
-#include "StageDraw.h"        // ”š‚Ì•`‰æiStageDraw::DrawDigitj
+#include "StageDraw.h"        // æ•°å­—ã®æç”»ï¼ˆStageDraw::DrawDigitï¼‰
 
-// ƒ[ƒ‹ƒhÀ•W‚Æ‰æ–ÊÀ•W‚ğ”»’è‚·‚é•â•ŠÖ”B
-// ƒvƒŒƒCƒ„[‚âƒhƒA‚Ì‹éŒ`”ÍˆÍ‚ªd‚È‚Á‚Ä‚¢‚é‚©‚ğŠm”F‚µ‚Ü‚·B
+// ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã¨ç”»é¢åº§æ¨™ã‚’åˆ¤å®šã™ã‚‹è£œåŠ©é–¢æ•°ã€‚
+// ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã‚„ãƒ‰ã‚¢ã®çŸ©å½¢ç¯„å›²ãŒé‡ãªã£ã¦ã„ã‚‹ã‹ã‚’ç¢ºèªã—ã¾ã™ã€‚
 
 bool StageSelectScene::IsOverlapping(
     float x1,
@@ -24,33 +24,252 @@ bool StageSelectScene::IsOverlapping(
         y1 + h1 > y2;
 }
 
+int StageSelectScene::s_lastDoor = -1;
+bool StageSelectScene::s_hasSnapshot = false;
+bool StageSelectScene::s_unlockedBefore[StageSelectScene::DoorCount] = {};
+
+namespace
+{
+    // æ¼”å‡ºã®é•·ã•ï¼ˆãƒ•ãƒ¬ãƒ¼ãƒ æ•°ã€‚60ãƒ•ãƒ¬ãƒ¼ãƒ ã§1ç§’ï¼‰
+    constexpr int CameraMoveFrames = 30;   // ã‚«ãƒ¡ãƒ©ãŒå‹•ãï¼ˆç´„0.5ç§’ï¼‰
+    constexpr int UnlockHoldFrames = 40;   // éµãŒå¤–ã‚ŒãŸçŠ¶æ…‹ã§æ­¢ã¾ã‚‹
+    constexpr int LockFallFrames = 30;     // éµãŒè½ã¡ã¦æ¶ˆãˆã‚‹
+    constexpr float LockFallDistance = 70.0f;
+
+    float EaseInOutQuad(float t)
+    {
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        if (t < 0.5f)
+        {
+            return 2.0f * t * t;
+        }
+        const float u = 1.0f - t;
+        return 1.0f - 2.0f * u * u;
+    }
+}
+
+// ãã®æ‰‰ãŒç”»é¢ã®ä¸­å¤®ã«æ¥ã‚‹ã‚«ãƒ¡ãƒ©ä½ç½®
+void StageSelectScene::GetDoorCamera(int door, float& x, float& y) const
+{
+    x = doorX[door] + doorWidth * 0.5f - PuzzleConstants::WindowWidth * 0.5f;
+    y = doorY[door] + doorHeight * 0.5f - 360.0f;
+    if (x < 0.0f) x = 0.0f;
+    if (x > 3200.0f - PuzzleConstants::WindowWidth) x = 3200.0f - PuzzleConstants::WindowWidth;
+    if (y < 0.0f) y = 0.0f;
+    if (y > 2040.0f - 720.0f) y = 2040.0f - 720.0f;
+}
+
+// ä»Šã®ã‚«ãƒ¡ãƒ©ä½ç½®ã‹ã‚‰ã€(toX,toY) ã¸å‹•ã‹ã—å§‹ã‚ã‚‹
+void StageSelectScene::StartCameraMove(float toX, float toY)
+{
+    camFromX = cameraX;
+    camFromY = cameraY;
+    camToX = toX;
+    camToY = toY;
+    unlockFrame = 0;
+    unlockPhase = UnlockPhase::CameraTo;
+}
+
+bool StageSelectScene::UpdateUnlockEffect()
+{
+    // æ¼”å‡ºã®äºˆå®šãŒãªãã€æˆ»ã‚Šã®ã‚«ãƒ¡ãƒ©ã‚‚çµ‚ã‚ã£ã¦ã„ã‚Œã°ã€ä½•ã‚‚ã—ãªã„
+    if (unlockPhase == UnlockPhase::None && unlockQueuePos >= unlockQueueCount)
+    {
+        return false;
+    }
+
+    // æ¼”å‡ºãŒçµ‚ã‚ã£ãŸæ™‚ã«Fã‚’æŠ¼ã—ãŸã¾ã¾ã§ã‚‚ã€æ‰‰ã«å…¥ã‚Šç›´ã•ãªã„ã‚ˆã†ã«ã™ã‚‹
+    fWasPressed = (GetAsyncKeyState('F') & 0x8000) != 0;
+    playerNearDoor = false;   // æ¼”å‡ºã®é–“ã¯ã€Fã‚­ãƒ¼ã®è¡¨ç¤ºã‚’æ¶ˆã™
+
+    if (unlockPhase == UnlockPhase::None)
+    {
+        // æ¼”å‡ºã®é–‹å§‹ï¼šä»Šã®ã‚«ãƒ¡ãƒ©ä½ç½®ï¼ˆçŒ«ã«åˆã‚ã›ãŸä½ç½®ï¼‰ã‚’è¦šãˆã¦ã€æœ€åˆã®æ‰‰ã¸å¯„ã‚‹
+        followCamX = cameraX;
+        followCamY = cameraY;
+
+        float tx = 0.0f;
+        float ty = 0.0f;
+        GetDoorCamera(unlockQueue[unlockQueuePos], tx, ty);
+        StartCameraMove(tx, ty);
+    }
+
+    ++unlockFrame;
+
+    switch (unlockPhase)
+    {
+    case UnlockPhase::CameraTo:
+    case UnlockPhase::CameraBack:
+    {
+        const float t = EaseInOutQuad(
+            static_cast<float>(unlockFrame) / CameraMoveFrames);
+        cameraX = camFromX + (camToX - camFromX) * t;
+        cameraY = camFromY + (camToY - camFromY) * t;
+
+        if (unlockFrame >= CameraMoveFrames)
+        {
+            cameraX = camToX;
+            cameraY = camToY;
+            unlockFrame = 0;
+
+            if (unlockPhase == UnlockPhase::CameraTo)
+            {
+                // éµãŒå¤–ã‚Œã‚‹ã€‚ã“ã“ã§éµãŒå¤–ã‚Œã‚‹éŸ³ã‚’é³´ã‚‰ã™ï¼ˆéŸ³ã®ä»•çµ„ã¿ã‚’å…¥ã‚ŒãŸã‚‰ã“ã“ã«è¿½åŠ ï¼‰
+                unlockPhase = UnlockPhase::Unlocking;
+            }
+            else
+            {
+                unlockPhase = UnlockPhase::None;   // ã™ã¹ã¦çµ‚ã‚ã‚Šã€‚æ“ä½œã§ãã‚‹ã‚ˆã†ã«ãªã‚‹
+            }
+        }
+        break;
+    }
+
+    case UnlockPhase::Unlocking:
+        if (unlockFrame >= UnlockHoldFrames)
+        {
+            unlockFrame = 0;
+            unlockPhase = UnlockPhase::Falling;
+        }
+        break;
+
+    case UnlockPhase::Falling:
+        if (unlockFrame >= LockFallFrames)
+        {
+            ++unlockQueuePos;
+
+            if (unlockQueuePos < unlockQueueCount)
+            {
+                // ã¾ã é–‹ãæ‰‰ãŒã‚ã‚Œã°ã€æ¬¡ã®æ‰‰ã¸ã‚«ãƒ¡ãƒ©ã‚’å‹•ã‹ã™
+                float tx = 0.0f;
+                float ty = 0.0f;
+                GetDoorCamera(unlockQueue[unlockQueuePos], tx, ty);
+                StartCameraMove(tx, ty);
+            }
+            else
+            {
+                // çµ‚ã‚ã£ãŸã‚‰ã€çŒ«ã®ä½ç½®ã«ã‚«ãƒ¡ãƒ©ã‚’æˆ»ã™
+                StartCameraMove(followCamX, followCamY);
+                unlockPhase = UnlockPhase::CameraBack;
+            }
+        }
+        break;
+
+    default:
+        break;
+    }
+
+    return true;
+}
+
+// è§£æ”¾ã®æ¼”å‡ºã®å¯¾è±¡ã«ãªã£ã¦ã„ã‚‹æ‰‰ã®ã€éµã‚’æãã€‚
+// é †ç•ªãŒæ¥ã‚‹ã¾ã§ã¯é–ã®éµã€å¤–ã‚ŒãŸã‚‰é–‹ã„ãŸéµã€ãã®ã‚ã¨ä¸‹ã¸è½ã¡ãªãŒã‚‰æ¶ˆãˆã‚‹ã€‚
+void StageSelectScene::DrawUnlockingLock(int door, float gateX, float gateY, float gateSize)
+{
+    int index = -1;
+    for (int k = 0; k < unlockQueueCount; ++k)
+    {
+        if (unlockQueue[k] == door)
+        {
+            index = k;
+            break;
+        }
+    }
+
+    // å¯¾è±¡ã§ã¯ãªã„ã€ã¾ãŸã¯ã€ã‚‚ã†çµ‚ã‚ã£ãŸæ‰‰
+    if (index < 0 || index < unlockQueuePos)
+    {
+        return;
+    }
+
+    bool opened = false;
+    float offsetY = 0.0f;
+    float alpha = 1.0f;
+
+    if (index == unlockQueuePos)
+    {
+        if (unlockPhase == UnlockPhase::Unlocking)
+        {
+            opened = true;
+        }
+        else if (unlockPhase == UnlockPhase::Falling)
+        {
+            const float t = static_cast<float>(unlockFrame) / LockFallFrames;
+            opened = true;
+            offsetY = LockFallDistance * t * t;
+            alpha = 1.0f - t;
+        }
+    }
+
+    if (texLock.Get() == nullptr)
+    {
+        return;
+    }
+
+    const float u0 = opened ? 0.5f : 0.0f;
+    const float u1 = opened ? 1.0f : 0.5f;
+
+    Graphics::DrawImageUV(
+        gateX, gateY + offsetY, gateSize, gateSize,
+        texLock, u0, 0.0f, u1, 1.0f,
+        ColorF(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void StageSelectScene::GetTransitionFocus(float& x, float& y) const
+{
+    x = player.GetX() + player.GetWidth() * 0.5f - cameraX;
+    y = player.GetY() + player.GetHeight() * 0.5f - cameraY;
+}
+
 void StageSelectScene::Init()
 {
-    std::cout << "=== ƒXƒe[ƒWƒZƒŒƒNƒg‰Šú‰» ===\n";
+    std::cout << "=== ã‚¹ãƒ†ãƒ¼ã‚¸ã‚»ãƒ¬ã‚¯ãƒˆåˆæœŸåŒ– ===\n";
 
     texPlayer = Graphics::LoadTexture(L"assets\\tama.png");
     texWhite = Graphics::LoadTexture(L"assets\\siroiro.png");
     texFKey = Graphics::LoadTexture(L"assets\\F_key_01.png");
+    texPaints = Graphics::LoadTexture(L"assets\\Paints-Sheet.png");
+    texRainbowParts = Graphics::LoadTexture(L"assets\\Rainbow-Parts.png");
     texGameReturn = Graphics::LoadTexture(L"assets\\Game_Modoru.png");
     texTitleReturn = Graphics::LoadTexture(L"assets\\Title_Modoru.png");
+    texGates = Graphics::LoadTexture(L"assets\\Gates-Sheet.png");
+    texLock = Graphics::LoadTexture(L"assets\\Lock-Sheet.png");
     saveData.Load();
     UpdateUnlockStage();
 
+    // ã‚¹ãƒ†ãƒ¼ã‚¸ã‹ã‚‰æˆ»ã£ã¦ããŸæ™‚ã€æ–°ã—ãé–‹ã„ãŸæ‰‰ãŒã‚ã‚Œã°æ¼”å‡ºã®äºˆå®šã«å…¥ã‚Œã‚‹
+    unlockPhase = UnlockPhase::None;
+    unlockFrame = 0;
+    unlockQueueCount = 0;
+    unlockQueuePos = 0;
+    if (s_hasSnapshot)
+    {
+        for (int i = 0; i < DoorCount; ++i)
+        {
+            if (IsDoorUnlocked(i) && !s_unlockedBefore[i])
+            {
+                unlockQueue[unlockQueueCount++] = i;
+            }
+        }
+        s_hasSnapshot = false;
+    }
+
     // ======================================
-// ƒhƒA‚Ì”z’uFƒfƒoƒbƒO—p‚Ì‰¡•À‚Ñ
-// F‚²‚Æ‚Ì5ŒÂ‚ğA‰¡ˆê—ñ‚É•À‚×‚éi¶‚©‚ç‡‚ÉƒXƒe[ƒW”Ô†‚ª‘‚¦‚éjB
-// ŠeF‚Ì3”Ô–Ú‚ÌƒhƒA‚ÍAŒ³‚Ì6•ûŒü”z’u‚ÌˆÊ’u‚Ì‚Ü‚Ü“®‚©‚³‚È‚¢B
-// false ‚É‚·‚é‚ÆAƒwƒbƒ_[‚É‘‚¢‚½Œ³‚Ì6•ûŒü”z’u‚É–ß‚éB
+// ãƒ‰ã‚¢ã®é…ç½®ï¼šãƒ‡ãƒãƒƒã‚°ç”¨ã®æ¨ªä¸¦ã³
+// è‰²ã”ã¨ã®5å€‹ã‚’ã€æ¨ªä¸€åˆ—ã«ä¸¦ã¹ã‚‹ï¼ˆå·¦ã‹ã‚‰é †ã«ã‚¹ãƒ†ãƒ¼ã‚¸ç•ªå·ãŒå¢—ãˆã‚‹ï¼‰ã€‚
+// å„è‰²ã®3ç•ªç›®ã®ãƒ‰ã‚¢ã¯ã€å…ƒã®6æ–¹å‘é…ç½®ã®ä½ç½®ã®ã¾ã¾å‹•ã‹ã•ãªã„ã€‚
+// false ã«ã™ã‚‹ã¨ã€ãƒ˜ãƒƒãƒ€ãƒ¼ã«æ›¸ã„ãŸå…ƒã®6æ–¹å‘é…ç½®ã«æˆ»ã‚‹ã€‚
 // ======================================
     const bool useRowLayout = true;
 
     if (useRowLayout)
     {
-        // F‚²‚Æ‚ÌA3”Ô–Ú‚ÌƒhƒA‚Ì¶ã‚ÌÀ•WiÔE‰©E—ÎE…FEÂEƒsƒ“ƒN‚Ì‡j
+        // è‰²ã”ã¨ã®ã€3ç•ªç›®ã®ãƒ‰ã‚¢ã®å·¦ä¸Šã®åº§æ¨™ï¼ˆèµ¤ãƒ»é»„ãƒ»ç·‘ãƒ»æ°´è‰²ãƒ»é’ãƒ»ãƒ”ãƒ³ã‚¯ã®é †ï¼‰
         const float armX[6] = { 1600.0f, 2163.0f, 2163.0f, 1600.0f, 1037.0f, 1037.0f };
         const float armY[6] = { 370.0f, 695.0f, 1345.0f, 1670.0f, 1345.0f, 695.0f };
 
-        // ƒhƒA‚Ì¶’[‚Ç‚¤‚µ‚ÌŠÔŠu
+        // ãƒ‰ã‚¢ã®å·¦ç«¯ã©ã†ã—ã®é–“éš”
         const float doorPitch = 160.0f;
 
         for (int i = 0; i < DoorCount; ++i)
@@ -58,7 +277,7 @@ void StageSelectScene::Init()
             const int arm = i / 5;
             const int slot = i % 5;
 
-            // — ƒXƒe[ƒWi31`33j‚Íƒwƒbƒ_[‚ÌÀ•W‚Ì‚Ü‚Üg‚¤
+            // è™¹ã®æ‰‰ï¼ˆãƒ‰ã‚¢ç•ªå·30ï¼‰ã¯ãƒ˜ãƒƒãƒ€ãƒ¼ã®åº§æ¨™ã®ã¾ã¾ä½¿ã†
             if (arm >= 6)
             {
                 break;
@@ -70,25 +289,100 @@ void StageSelectScene::Init()
     }
 
     player.Init(texPlayer);
-    player.SetPos(1550.0f, 970.0f);
+    if (s_lastDoor >= 0 && s_lastDoor < DoorCount)
+    {
+        // ã‚¹ãƒ†ãƒ¼ã‚¸ã‹ã‚‰æˆ»ã£ã¦ããŸæ™‚ã¯ã€å…¥ã£ãŸãƒ‰ã‚¢ã®å‰ã«çŒ«ã‚’ç½®ã
+        player.SetPos(
+            doorX[s_lastDoor] + doorWidth * 0.5f - player.GetWidth() * 0.5f,
+            doorY[s_lastDoor] + doorHeight - player.GetHeight());
+    }
+    else
+    {
+        player.SetPos(1550.0f, 970.0f);
+    }
     player.SetVelocityY(0.0f);
     player.SetGrounded(false);
-    cameraX = 0.0f;
-    cameraY = 0.0f;
-    fWasPressed = false;
+
+    // ã‚«ãƒ¡ãƒ©ã‚‚ã€çŒ«ã®ä½ç½®ã«åˆã‚ã›ã¦ãŠãï¼ˆæ¼”å‡ºã§å††ã‚’é–‹ãä½ç½®ã«ä½¿ã†ï¼‰
+    cameraX = player.GetX() - PuzzleConstants::WindowWidth * 0.5f;
+    cameraY = player.GetY() - 360.0f;
+    if (cameraX < 0.0f) cameraX = 0.0f;
+    if (cameraX > 3200.0f - PuzzleConstants::WindowWidth) cameraX = 3200.0f - PuzzleConstants::WindowWidth;
+    if (cameraY < 0.0f) cameraY = 0.0f;
+    if (cameraY > 2040.0f - 720.0f) cameraY = 2040.0f - 720.0f;
+
+    // å…¥ã‚‹æ™‚ã«Fã‚’æŠ¼ã—ãŸã¾ã¾ã§ã‚‚ã€ã™ãåå¿œã—ãªã„ã‚ˆã†ã«ã™ã‚‹
+    fWasPressed = (GetAsyncKeyState('F') & 0x8000) != 0;
     menuOpen = false;
     menuSelection = 0;
     tabWasPressed = false;
     menuUpWasPressed = false;
     menuDownWasPressed = false;
     menuConfirmWasPressed = false;
+    secretMenuOpen = false;
+    secretSelection = 0;
 
-    // ‰ŠúƒvƒŒƒCƒ„[ˆÊ’u‚Í3200~2040ƒ}ƒbƒv‚Ì’†‰›•t‹ß‚Å‚·B
-    // ƒhƒAÀ•W‚ÖˆÚ“®‚·‚éê‡‚ÍAƒvƒŒƒCƒ„[‚Ì’†S‚Å‚Í‚È‚­¶ãÀ•W‚ğŠî€‚É‚µ‚Ü‚·B
+    // åˆæœŸãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ä½ç½®ã¯3200Ã—2040ãƒãƒƒãƒ—ã®ä¸­å¤®ä»˜è¿‘ã§ã™ã€‚
+    // ãƒ‰ã‚¢åº§æ¨™ã¸ç§»å‹•ã™ã‚‹å ´åˆã¯ã€ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ä¸­å¿ƒã§ã¯ãªãå·¦ä¸Šåº§æ¨™ã‚’åŸºæº–ã«ã—ã¾ã™ã€‚
 }
 
 void StageSelectScene::Update()
 {
+    // éµãŒå¤–ã‚Œã‚‹æ¼”å‡ºã®æœ€ä¸­ã¯ã€æ“ä½œã§ããªã„
+    if (UpdateUnlockEffect())
+    {
+        return;
+    }
+
+    // è£ã‚¹ãƒ†ãƒ¼ã‚¸é¸æŠãƒ¡ãƒ‹ãƒ¥ãƒ¼ï¼ˆè™¹ã®æ‰‰ã§Fã‚’æŠ¼ã™ã¨é–‹ãï¼‰ã€‚
+    // A/Dã§é¸ã‚“ã§ã€Fãƒ»Spaceãƒ»Enterã§æ±ºå®šã€Qãƒ»Escã§é–‰ã˜ã‚‹ã€‚
+    if (secretMenuOpen)
+    {
+        const bool leftIsPressed =
+            (GetAsyncKeyState('A') & 0x8000) != 0 ||
+            (GetAsyncKeyState(VK_LEFT) & 0x8000) != 0;
+        const bool rightIsPressed =
+            (GetAsyncKeyState('D') & 0x8000) != 0 ||
+            (GetAsyncKeyState(VK_RIGHT) & 0x8000) != 0;
+        const bool confirmIsPressed =
+            (GetAsyncKeyState('F') & 0x8000) != 0 ||
+            (GetAsyncKeyState(VK_RETURN) & 0x8000) != 0 ||
+            (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+        const bool cancelIsPressed =
+            (GetAsyncKeyState('Q') & 0x8000) != 0 ||
+            (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+
+        if (leftIsPressed && !secretLeftWasPressed)
+        {
+            secretSelection =
+                (secretSelection + SecretStageCount - 1) % SecretStageCount;
+        }
+
+        if (rightIsPressed && !secretRightWasPressed)
+        {
+            secretSelection = (secretSelection + 1) % SecretStageCount;
+        }
+
+        if (cancelIsPressed && !secretCancelWasPressed)
+        {
+            secretMenuOpen = false;
+        }
+        else if (confirmIsPressed && !secretConfirmWasPressed)
+        {
+            SceneManager::ChangeScene(
+                new PuzzleScene(std::make_shared<StageSession>(
+                    NormalStageCount + secretSelection)));
+            return;
+        }
+
+        secretLeftWasPressed = leftIsPressed;
+        secretRightWasPressed = rightIsPressed;
+        secretConfirmWasPressed = confirmIsPressed;
+        secretCancelWasPressed = cancelIsPressed;
+        fWasPressed = (GetAsyncKeyState('F') & 0x8000) != 0;
+        return;
+    }
+
     const bool tabIsPressed =
         (GetAsyncKeyState(VK_TAB) & 0x8000) != 0;
 
@@ -99,7 +393,6 @@ void StageSelectScene::Update()
 
     tabWasPressed = tabIsPressed;
 
-    if (menuOpen)
     if (menuOpen)
     {
         const bool upIsPressed =
@@ -145,13 +438,13 @@ void StageSelectScene::Update()
     menuDownWasPressed = false;
     menuConfirmWasPressed = false;
 
-    // 10.0f‚ÍƒXƒe[ƒWƒZƒŒƒNƒgê—p‚ÌƒvƒŒƒCƒ„[ˆÚ“®—Ê‚Å‚·B
-    // L‚¢ƒ}ƒbƒv‚ÅˆÚ“®‚µ‚â‚·‚­‚·‚é‚½‚ßAƒAƒNƒVƒ‡ƒ“ƒXƒe[ƒW‚ÌˆÚ“®‘¬“x‚Æ‚Í•ÊŠÇ—‚Å‚·B
+    // 10.0fã¯ã‚¹ãƒ†ãƒ¼ã‚¸ã‚»ãƒ¬ã‚¯ãƒˆå°‚ç”¨ã®ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç§»å‹•é‡ã§ã™ã€‚
+    // åºƒã„ãƒãƒƒãƒ—ã§ç§»å‹•ã—ã‚„ã™ãã™ã‚‹ãŸã‚ã€ã‚¢ã‚¯ã‚·ãƒ§ãƒ³ã‚¹ãƒ†ãƒ¼ã‚¸ã®ç§»å‹•é€Ÿåº¦ã¨ã¯åˆ¥ç®¡ç†ã§ã™ã€‚
     float moveX = 0.0f;
     float moveY = 0.0f;
 
-    // ƒJƒƒ‰’Ç]:
-    // ƒvƒŒƒCƒ„[À•W‚ğ‰æ–Ê’†‰›‚Ö’u‚«Aƒ[ƒ‹ƒh‚Ì’[‚Å‚ÍƒJƒƒ‰‚ğ0‚Ü‚½‚ÍÅ‘åˆÊ’u‚ÉŒÅ’è‚µ‚Ü‚·B
+    // ã‚«ãƒ¡ãƒ©è¿½å¾“:
+    // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼åº§æ¨™ã‚’ç”»é¢ä¸­å¤®ã¸ç½®ãã€ãƒ¯ãƒ¼ãƒ«ãƒ‰ã®ç«¯ã§ã¯ã‚«ãƒ¡ãƒ©ã‚’0ã¾ãŸã¯æœ€å¤§ä½ç½®ã«å›ºå®šã—ã¾ã™ã€‚
 
     if ((GetAsyncKeyState('A') & 0x8000) != 0)
     {
@@ -239,7 +532,7 @@ void StageSelectScene::Update()
 
         if (!isUnlocked)
         {
-            // ÂˆÈ~‚Ì¢ŠE‚ÌÅ‰‚ÌƒhƒA‚ÍA‹ß‚Ã‚¢‚ÄF‚Å‰ğ•ú‚Å‚«‚é
+            // é’ä»¥é™ã®ä¸–ç•Œã®æœ€åˆã®ãƒ‰ã‚¢ã¯ã€è¿‘ã¥ã„ã¦Fã§è§£æ”¾ã§ãã‚‹
             const int world = i / 5;
             const bool isWorldFirstDoor =
                 i < NormalStageCount && (i % 5) == 0 && world >= 1;
@@ -248,7 +541,7 @@ void StageSelectScene::Update()
             {
                 const bool canUnlock = CanUnlockWorld(world);
 
-                // ğŒ‚ğ–‚½‚µ‚Ä‚¢‚é‚Æ‚«‚¾‚¯AFƒL[‚Ì•\¦‚ğo‚·
+                // æ¡ä»¶ã‚’æº€ãŸã—ã¦ã„ã‚‹ã¨ãã ã‘ã€Fã‚­ãƒ¼ã®è¡¨ç¤ºã‚’å‡ºã™
                 if (canUnlock)
                 {
                     playerNearDoor = true;
@@ -261,14 +554,23 @@ void StageSelectScene::Update()
                         saveData.SetWorldUnlocked(world, true);
                         saveData.Save();
                         UpdateUnlockStage();
-                        std::cout << "[‰ğ•ú] ¢ŠE" << (world + 1)
-                            << "‚ğ‰ğ•ú‚µ‚Ü‚µ‚½B\n";
+
+                        // è§£æ”¾ã®æ¼”å‡ºï¼ˆã‚«ãƒ¡ãƒ©ãŒå¯„ã£ã¦ã€éµãŒå¤–ã‚Œã¦è½ã¡ã‚‹ï¼‰ã‚’äºˆç´„ã™ã‚‹ã€‚
+                        // æ¼”å‡ºãŒçµ‚ã‚ã£ã¦ã‹ã‚‰ã€ã‚‚ã†ä¸€åº¦Fã§å…¥ã‚‹ã€‚
+                        unlockPhase = UnlockPhase::None;
+                        unlockFrame = 0;
+                        unlockQueueCount = 0;
+                        unlockQueuePos = 0;
+                        unlockQueue[unlockQueueCount++] = i;
+
+                        std::cout << "[è§£æ”¾] ä¸–ç•Œ" << (world + 1)
+                            << "ã‚’è§£æ”¾ã—ã¾ã—ãŸã€‚\n";
                     }
                     else
                     {
-                        std::cout << "[‰ğ•ú] ŠG‹ï‚ª‘«‚è‚È‚¢‚©A‘O‚Ì¢ŠE‚ª–¢ƒNƒŠƒA‚Å‚·B"
-                            << "i•K—v” " << world * PaintStep
-                            << " / Š " << GetPaintCount() << "j\n";
+                        std::cout << "[è§£æ”¾] çµµå…·ãŒè¶³ã‚Šãªã„ã‹ã€å‰ã®ä¸–ç•ŒãŒæœªã‚¯ãƒªã‚¢ã§ã™ã€‚"
+                            << "ï¼ˆå¿…è¦æ•° " << world * PaintStep
+                            << " / æ‰€æŒ " << GetPaintCount() << "ï¼‰\n";
                     }
                 }
             }
@@ -277,8 +579,34 @@ void StageSelectScene::Update()
 
         if (isNearDoor && fIsPressed && !fWasPressed)
         {
-            SceneManager::ChangeScene(
-                new PuzzleScene(std::make_shared<StageSession>(i)));
+            // æˆ»ã£ã¦ããŸæ™‚ã«ã€ã“ã®ãƒ‰ã‚¢ã®å‰ã¸çŒ«ã‚’ç½®ããŸã‚ã«è¦šãˆã¦ãŠã
+            s_lastDoor = i;
+
+            // å…¥ã‚‹å‰ã«é–‹ã„ã¦ã„ãŸæ‰‰ã‚’è¦šãˆã‚‹ï¼ˆæˆ»ã£ã¦ããŸæ™‚ã«ã€æ–°ã—ãé–‹ã„ãŸæ‰‰ã‚’èª¿ã¹ã‚‹ï¼‰
+            for (int k = 0; k < DoorCount; ++k)
+            {
+                s_unlockedBefore[k] = IsDoorUnlocked(k);
+            }
+            s_hasSnapshot = true;
+
+            if (i == SecretDoorIndex)
+            {
+                // è™¹ã®æ‰‰ï¼šè£ã‚¹ãƒ†ãƒ¼ã‚¸é¸æŠãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’é–‹ã
+                secretMenuOpen = true;
+                secretSelection = 0;
+
+                // é–‹ã„ãŸæ™‚ã«æŠ¼ã—ã¦ã„ã‚‹ã‚­ãƒ¼ã¯ã€é›¢ã™ã¾ã§åå¿œã•ã›ãªã„
+                secretLeftWasPressed = true;
+                secretRightWasPressed = true;
+                secretConfirmWasPressed = true;
+                secretCancelWasPressed = true;
+            }
+            else
+            {
+                SceneManager::ChangeScene(
+                    new PuzzleScene(std::make_shared<StageSession>(i)));
+            }
+
             fWasPressed = fIsPressed;
             return;
         }
@@ -289,40 +617,44 @@ void StageSelectScene::Update()
         }
     }
 
-    
+    // Fã‚’æŠ¼ã—ãŸã¾ã¾ã§ã‚‚ã€æ¬¡ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã§ã€ŒæŠ¼ã—ãŸç¬é–“ã€ã«ãªã‚‰ãªã„ã‚ˆã†ã«ã™ã‚‹ã€‚
+    // ï¼ˆè§£æ”¾ã—ãŸç›´å¾Œã«ã€ãã®ã¾ã¾æ‰‰ã¸å…¥ã£ã¦ã—ã¾ã†ã®ã‚’é˜²ãï¼‰
+    fWasPressed = fIsPressed;
+
+
 }
 
 bool StageSelectScene::IsDoorUnlocked(int stageIndex)
 {
-    // ƒfƒoƒbƒOF‘S•”ŠJ‚­
+    // ãƒ‡ãƒãƒƒã‚°ï¼šå…¨éƒ¨é–‹ã
     if (DebugUnlockAllStages)
     {
         return true;
     }
 
-    // ’ÊíƒXƒe[ƒWi1`30j
+    // é€šå¸¸ã‚¹ãƒ†ãƒ¼ã‚¸ï¼ˆ1ï½30ï¼‰
     if (stageIndex < NormalStageCount)
     {
         const int world = stageIndex / 5;
         const int slot = stageIndex % 5;
 
-        // ¢ŠE‚»‚Ì‚à‚Ì‚ªŠJ‚¢‚Ä‚¢‚È‚¯‚ê‚Î“ü‚ê‚È‚¢
+        // ä¸–ç•Œãã®ã‚‚ã®ãŒé–‹ã„ã¦ã„ãªã‘ã‚Œã°å…¥ã‚Œãªã„
         if (!IsWorldOpen(world))
         {
             return false;
         }
 
-        // ¢ŠE‚ÌÅ‰‚ÌƒXƒe[ƒW‚ÍA¢ŠE‚ªŠJ‚¢‚Ä‚¢‚ê‚Î“ü‚ê‚é
+        // ä¸–ç•Œã®æœ€åˆã®ã‚¹ãƒ†ãƒ¼ã‚¸ã¯ã€ä¸–ç•ŒãŒé–‹ã„ã¦ã„ã‚Œã°å…¥ã‚Œã‚‹
         if (slot == 0)
         {
             return true;
         }
 
-        // ‚»‚êˆÈŠO‚ÍA‚Ğ‚Æ‚Â‘O‚ÌƒXƒe[ƒW‚ğƒNƒŠƒA‚µ‚Ä‚¢‚ê‚Î“ü‚ê‚é
+        // ãã‚Œä»¥å¤–ã¯ã€ã²ã¨ã¤å‰ã®ã‚¹ãƒ†ãƒ¼ã‚¸ã‚’ã‚¯ãƒªã‚¢ã—ã¦ã„ã‚Œã°å…¥ã‚Œã‚‹
         return saveData.GetStageData(stageIndex - 1).isCleared;
     }
 
-    // — ƒXƒe[ƒWFƒXƒe[ƒW1`30‚ª‚·‚×‚ÄƒNƒŠƒAÏ‚İiƒS[ƒ‹“’Bj‚È‚çŠJ‚­
+    // è™¹ã®æ‰‰ï¼šã‚¹ãƒ†ãƒ¼ã‚¸1ï½30ã‚’ã™ã¹ã¦ã‚¯ãƒªã‚¢ã—ã¦ã€çµµå…·ãŒå¿…è¦æ•°ä»¥ä¸Šãªã‚‰é–‹ã
     for (int i = 0; i < NormalStageCount; i++)
     {
         if (!saveData.GetStageData(i).isCleared)
@@ -330,13 +662,13 @@ bool StageSelectScene::IsDoorUnlocked(int stageIndex)
             return false;
         }
     }
-    return true;
+    return GetPaintCount() >= SecretRequiredPaints;
 }
 
 int StageSelectScene::GetPaintCount()
 {
     int total = DebugExtraPaints;
-    for (int i = 0; i < DoorCount; i++)
+    for (int i = 0; i < StageCount; i++)
     {
         total += saveData.GetStageData(i).earnedStars;
     }
@@ -345,13 +677,13 @@ int StageSelectScene::GetPaintCount()
 
 bool StageSelectScene::IsWorldOpen(int world)
 {
-    // Å‰‚Ì¢ŠEiÔj‚ÍÅ‰‚©‚çŠJ‚¢‚Ä‚¢‚é
+    // æœ€åˆã®ä¸–ç•Œï¼ˆèµ¤ï¼‰ã¯æœ€åˆã‹ã‚‰é–‹ã„ã¦ã„ã‚‹
     if (world <= 0 || DebugUnlockAllStages)
     {
         return true;
     }
 
-    // ‚»‚êˆÈŠO‚ÍA‹ß‚Ã‚¢‚ÄF‚Å‰ğ•ú‚µ‚½¢ŠE‚¾‚¯ŠJ‚­
+    // ãã‚Œä»¥å¤–ã¯ã€è¿‘ã¥ã„ã¦Fã§è§£æ”¾ã—ãŸä¸–ç•Œã ã‘é–‹ã
     return saveData.IsWorldUnlocked(world);
 }
 
@@ -362,13 +694,13 @@ bool StageSelectScene::CanUnlockWorld(int world)
         return false;
     }
 
-    // ŠG‹ï‚ª‘«‚è‚Ä‚¢‚é‚©
+    // çµµå…·ãŒè¶³ã‚Šã¦ã„ã‚‹ã‹
     if (GetPaintCount() < world * PaintStep)
     {
         return false;
     }
 
-    // ‚Ğ‚Æ‚Â‘O‚Ì¢ŠE‚Ì5ƒXƒe[ƒW‚ğA‚·‚×‚ÄƒNƒŠƒA‚µ‚Ä‚¢‚é‚©
+    // ã²ã¨ã¤å‰ã®ä¸–ç•Œã®5ã‚¹ãƒ†ãƒ¼ã‚¸ã‚’ã€ã™ã¹ã¦ã‚¯ãƒªã‚¢ã—ã¦ã„ã‚‹ã‹
     for (int slot = 0; slot < 5; slot++)
     {
         if (!saveData.GetStageData((world - 1) * 5 + slot).isCleared)
@@ -381,7 +713,7 @@ bool StageSelectScene::CanUnlockWorld(int world)
 
 void StageSelectScene::UpdateUnlockStage()
 {
-    // ŠJ‚¢‚Ä‚¢‚é¢ŠE‚ğæ“ª‚©‚ç”‚¦‚éiÔ‚¾‚¯‚È‚ç1A‘S•”‚È‚ç6j
+    // é–‹ã„ã¦ã„ã‚‹ä¸–ç•Œã‚’å…ˆé ­ã‹ã‚‰æ•°ãˆã‚‹ï¼ˆèµ¤ã ã‘ãªã‚‰1ã€å…¨éƒ¨ãªã‚‰6ï¼‰
     unlockStage = 1;
     for (int w = 1; w < 6; w++)
     {
@@ -398,12 +730,12 @@ void StageSelectScene::Draw()
     if (texWhite.Get() != nullptr)
     {
         int totalStars = 0;
-        for (int i = 0; i < DoorCount; i++)
+        for (int i = 0; i < StageCount; i++)
         {
             totalStars += saveData.GetStageData(i).earnedStars;
         }
 
-        // ‰Eã‚Ìu‡ŒvƒXƒ^[” \ Å‘åƒXƒ^[”iƒhƒA”~3jvB2Œ…ˆÈã‚Å‚à•\¦‚Å‚«‚éB
+        // å³ä¸Šã®ã€Œåˆè¨ˆã‚¹ã‚¿ãƒ¼æ•° â€• æœ€å¤§ã‚¹ã‚¿ãƒ¼æ•°ï¼ˆãƒ‰ã‚¢æ•°Ã—3ï¼‰ã€ã€‚2æ¡ä»¥ä¸Šã§ã‚‚è¡¨ç¤ºã§ãã‚‹ã€‚
         const float totalStarCenterX = 1130.0f;
         const float totalStarY = 28.0f;
         const float totalDigitSize = 24.0f;
@@ -421,35 +753,30 @@ void StageSelectScene::Draw()
             3.0f,
             Color::White);
         DrawNumberCentered(
-            DoorCount * 3,
+            StageCount * 3,
             totalStarCenterX + 102.0f,
             totalStarY,
             totalDigitSize,
             Color::White);
 
-        // ¢ŠE‚ÌFFÔ¨Â¨‰©¨—Î¨‡¨ƒIƒŒƒ“ƒW‚Ì‡”Ô‚Å‰ğ•ú‚·‚é‚æ‚¤‚É‰¼İ’è
+        // ä¸–ç•Œã®è‰²ï¼šèµ¤â†’é’â†’é»„â†’ç·‘â†’ç´«â†’ã‚ªãƒ¬ãƒ³ã‚¸ã®é †ç•ªã§è§£æ”¾ã™ã‚‹ã‚ˆã†ã«ä»®è¨­å®š
         const ColorF doorColors[6] = {
             Color::Red,
             Color::Blue,
             Color::Yellow,
             Color::Green,
-            ColorF(0.6f, 0.2f, 0.85f, 1.0f),   // ‡
-            ColorF(1.0f, 0.55f, 0.0f, 1.0f)    // ƒIƒŒƒ“ƒW
+            ColorF(0.6f, 0.2f, 0.85f, 1.0f),   // ç´«
+            ColorF(1.0f, 0.55f, 0.0f, 1.0f)    // ã‚ªãƒ¬ãƒ³ã‚¸
         };
 
-        // ŠeƒhƒA‚Íƒ[ƒ‹ƒhÀ•W‚Å‚·B‰æ–Ê‚Ö•`‰æ‚·‚éÛ‚ÍcameraX / cameraY‚ğˆø‚«‚Ü‚·B
-        // i / 5‚ÅŒv‰ñ‚è‚Ì—ñ”Ô†‚ğ‹‚ßA—ñ‚²‚Æ‚ÌF‚ğ‘I‘ğ‚µ‚Ü‚·B
+        // å„ãƒ‰ã‚¢ã¯ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã§ã™ã€‚ç”»é¢ã¸æç”»ã™ã‚‹éš›ã¯cameraX / cameraYã‚’å¼•ãã¾ã™ã€‚
+        // i / 5ã§æ™‚è¨ˆå›ã‚Šã®åˆ—ç•ªå·ã‚’æ±‚ã‚ã€åˆ—ã”ã¨ã®è‰²ã‚’é¸æŠã—ã¾ã™ã€‚
         for (int i = 0; i < DoorCount; i++)
         {
             const int column = i / 5;
             const bool isUnlocked = IsDoorUnlocked(i);
 
-            // ƒhƒA‚ÌFF’ÊíƒXƒe[ƒW‚Í¢ŠE‚ÌFA— ƒXƒe[ƒW‚Í”’
-            ColorF doorColor = Color::White;
-            if (i < NormalStageCount)
-            {
-                doorColor = doorColors[column];
-            }
+            const int world = StageDraw::WorldOfStage(i);   // 0ã€œ5ã€è£ã‚¹ãƒ†ãƒ¼ã‚¸ã¯6
 
             if (i == 0)
             {
@@ -462,58 +789,92 @@ void StageSelectScene::Draw()
                     ColorF(0.12f, 0.12f, 0.12f, 1.0f));
             }
 
-            Graphics::DrawImage(
-                doorX[i] - cameraX,
-                doorY[i] - cameraY,
-                doorWidth,
-                doorHeight,
-                texWhite,
-                doorColor
-            );
+            // æ‰‰ã¨éµã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆï¼ˆ17x17 ã‚’6å€ã®102pxï¼‰ã€‚å½“ãŸã‚Šåˆ¤å®šã®ç®±ã®ä¸‹ç«¯ãƒ»ä¸­å¤®ã«ãã‚ãˆã‚‹
+            const float gateSize = 102.0f;
+            const float gateX =
+                doorX[i] - cameraX + (doorWidth - gateSize) * 0.5f;
+            const float gateY =
+                doorY[i] - cameraY + doorHeight - gateSize;
 
-            // •Â‚¶‚Ä‚¢‚é”à‚ÍA•‚¢lŠp‚Å•¢‚¤i‚Ì‚¿‚Ù‚Ç½‚ÆŒ®‚ÌƒXƒvƒ‰ƒCƒg‚É·‚µ‘Ö‚¦‚éjB
-// üˆÍ‚ğ­‚µc‚µ‚ÄA¢ŠE‚ÌF‚ª‰‚ÉŒ©‚¦‚é‚æ‚¤‚É‚µ‚Ä‚¢‚éB
+            if (i == SecretDoorIndex)
+            {
+                // è™¹ã®æ‰‰ã¯ã€è‰²ã”ã¨ã®ä¸–ç•Œã‚’ã‚¯ãƒªã‚¢ã™ã‚‹ã¨è‰²ãŒã¤ãã€‚å…¨éƒ¨ãã‚ã†ã¨å®Œæˆã€‚
+                // ä¸–ç•Œã”ã¨ã«ã€5ã‚¹ãƒ†ãƒ¼ã‚¸ã™ã¹ã¦ã‚¯ãƒªã‚¢æ¸ˆã¿ã‹èª¿ã¹ã‚‹
+                bool worldCleared[6];
+                for (int w = 0; w < 6; w++)
+                {
+                    worldCleared[w] = true;
+                    for (int s = 0; s < 5; s++)
+                    {
+                        if (!saveData.GetStageData(w * 5 + s).isCleared)
+                        {
+                            worldCleared[w] = false;
+                            break;
+                        }
+                    }
+                }
+
+                StageDraw::DrawRainbowGate(
+                    texGates, texRainbowParts, worldCleared,
+                    gateX, gateY, gateSize);
+            }
+            else
+            {
+                StageDraw::DrawGate(texGates, world, false, gateX, gateY, gateSize);
+            }
+
+            // é–‰ã˜ã¦ã„ã‚‹æ‰‰ã«ã¯ã€é–ã®ã‹ã‹ã£ãŸéµã‚’é‡ã­ã‚‹
             if (!isUnlocked)
             {
-                const float inset = 8.0f;
-                Graphics::DrawRect(
-                    doorX[i] - cameraX + inset,
-                    doorY[i] - cameraY + inset,
-                    doorWidth - inset * 2.0f,
-                    doorHeight - inset * 2.0f,
-                    ColorF(0.0f, 0.0f, 0.0f, 1.0f));
+                StageDraw::DrawLock(texLock, 0, gateX, gateY, gateSize);
 
-                // ¢ŠE‚ÌÅ‰‚ÌƒhƒA‚É‚ÍA‰ğ•ú‚É•K—v‚ÈŠG‹ï‚Ì”‚ğ‘‚­B
-                // ğŒ‚ğ–‚½‚µ‚Ä‚¢‚ê‚Î‰©FA‚Ü‚¾‚È‚çŠDFB
+                // ä¸–ç•Œã®æœ€åˆã®æ‰‰ã®ä¸‹ã«ã€å¿…è¦ãªçµµå…·ã®æ•°ã‚’æ›¸ãã€‚æ¡ä»¶ã‚’æº€ãŸã—ã¦ã„ã‚Œã°é»„è‰²ã€ã¾ã ãªã‚‰ç°è‰²
                 if (i < NormalStageCount && (i % 5) == 0 && column >= 1)
                 {
                     const bool ready = CanUnlockWorld(column);
+                    const float centerX = doorX[i] - cameraX + doorWidth * 0.5f;
+                    const float numberY = doorY[i] - cameraY + doorHeight + 12.0f;
+
+                    // ç°è‰²ã®çµµå…·ã®ã‚¢ã‚¤ã‚³ãƒ³ã¨ã€å¿…è¦ãªæ•°
+                    StageDraw::DrawPaint(
+                        texPaints, column, false,
+                        centerX - 52.0f, numberY + 3.0f, 34.0f);
+
                     DrawNumberCentered(
                         column * PaintStep,
-                        doorX[i] - cameraX + doorWidth * 0.5f,
-                        doorY[i] - cameraY + doorHeight * 0.5f - 20.0f,
+                        centerX + 16.0f,
+                        numberY,
                         20.0f,
                         ready ? Color::Yellow
                         : ColorF(0.7f, 0.7f, 0.7f, 1.0f));
                 }
             }
+            else
+            {
+                // æ–°ã—ãé–‹ã„ãŸæ‰‰ã¯ã€æ¼”å‡ºã§éµã‚’å¤–ã™
+                DrawUnlockingLock(i, gateX, gateY, gateSize);
+            }
 
-            // ƒhƒA‚Ìã‚ÉAã‚©‚çuƒXƒe[ƒW”Ô†vu¯3‚Âv‚Ì‡‚Å•\¦‚·‚é
-            DrawDoorStars(
-                i,
-                doorX[i] - cameraX + doorWidth * 0.5f,
-                doorY[i] - cameraY - 42.0f);
+            // ãƒ‰ã‚¢ã®ä¸Šã«ã€ä¸Šã‹ã‚‰ã€Œã‚¹ãƒ†ãƒ¼ã‚¸ç•ªå·ã€ã€Œæ˜Ÿ3ã¤ã€ã®é †ã§è¡¨ç¤ºã™ã‚‹ã€‚
+            // è™¹ã®æ‰‰ã«ã¯å‡ºã•ãªã„ï¼ˆä¸­ã®ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã§è¦‹ã›ã‚‹ï¼‰ã€‚
+            if (i < NormalStageCount)
+            {
+                DrawDoorStars(
+                    i,
+                    doorX[i] - cameraX + doorWidth * 0.5f,
+                    doorY[i] - cameraY - 42.0f);
 
-            DrawNumberCentered(
-                i + 1,
-                doorX[i] - cameraX + doorWidth * 0.5f,
-                doorY[i] - cameraY - 74.0f,
-                20.0f,
-                isUnlocked ? Color::White : ColorF(0.5f, 0.5f, 0.5f, 1.0f));
+                DrawNumberCentered(
+                    i + 1,
+                    doorX[i] - cameraX + doorWidth * 0.5f,
+                    doorY[i] - cameraY - 74.0f,
+                    20.0f,
+                    isUnlocked ? Color::White : ColorF(0.5f, 0.5f, 0.5f, 1.0f));
+            }
         }
-        //ŠJ•ú’iŠK‚ÅŒ©‚½–Ú‚ª•Ï‚í‚é‘•üB
-        // ŠJ•ú’iŠK‚É‡‚í‚¹‚ÄA¢ŠE‚ÌF‚ª1‚Â‚¸‚Â‘‚¦‚Ä‚¢‚­B
-        // –{”Ô‚Å‚ÍA‚±‚Ì DrawImage ‚ÌƒeƒNƒXƒ`ƒƒ‚ğ‘•üƒXƒvƒ‰ƒCƒg‚É·‚µ‘Ö‚¦‚éB
+        //é–‹æ”¾æ®µéšã§è¦‹ãŸç›®ãŒå¤‰ã‚ã‚‹è£…é£¾ã€‚
+        // é–‹æ”¾æ®µéšã«åˆã‚ã›ã¦ã€ä¸–ç•Œã®è‰²ãŒ1ã¤ãšã¤å¢—ãˆã¦ã„ãã€‚
+        // æœ¬ç•ªã§ã¯ã€ã“ã® DrawImage ã®ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’è£…é£¾ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã«å·®ã—æ›¿ãˆã‚‹ã€‚
         Graphics::DrawImage(
             1380.0f - cameraX,
             930.0f - cameraY,
@@ -530,7 +891,7 @@ void StageSelectScene::Draw()
         const float promptSize = 48.0f;
         Graphics::DrawImage(
             player.GetX() - cameraX +
-                (player.GetWidth() - promptSize) * 0.5f,
+            (player.GetWidth() - promptSize) * 0.5f,
             player.GetY() - cameraY - promptSize - 6.0f,
             promptSize,
             promptSize,
@@ -538,9 +899,85 @@ void StageSelectScene::Draw()
             Color::White);
     }
 
+    if (secretMenuOpen)
+    {
+        DrawSecretMenu();
+    }
+
     if (menuOpen)
     {
         DrawPauseMenu();
+    }
+}
+
+void StageSelectScene::DrawSecretMenu()
+{
+    // ç”»é¢ã‚’æš—ãã™ã‚‹
+    Graphics::DrawRect(
+        0.0f,
+        0.0f,
+        PuzzleConstants::WindowWidth,
+        720.0f,
+        ColorF(0.0f, 0.0f, 0.0f, 0.65f));
+
+    const float cardW = 260.0f;
+    const float cardH = 300.0f;
+    const float cardGap = 50.0f;
+    const float totalW =
+        cardW * SecretStageCount + cardGap * (SecretStageCount - 1);
+    const float startX = (PuzzleConstants::WindowWidth - totalW) * 0.5f;
+    const float cardY = 210.0f;
+
+    for (int k = 0; k < SecretStageCount; k++)
+    {
+        const int stageIndex = NormalStageCount + k;
+        const float x = startX + k * (cardW + cardGap);
+        const bool selected = (k == secretSelection);
+
+        // é¸æŠä¸­ã¯ã€æ°´è‰²ã®æ 
+        if (selected)
+        {
+            Graphics::DrawRect(
+                x - 6.0f, cardY - 6.0f, cardW + 12.0f, cardH + 12.0f,
+                Color::Cyan);
+        }
+
+        Graphics::DrawRect(
+            x, cardY, cardW, cardH, ColorF(0.15f, 0.15f, 0.18f, 1.0f));
+
+        // ã‚¹ãƒ†ãƒ¼ã‚¸ç•ªå·ï¼ˆ31ï½33ï¼‰
+        DrawNumberCentered(
+            stageIndex + 1, x + cardW * 0.5f, cardY + 40.0f, 40.0f,
+            Color::White);
+
+        // çµµå…·3ã¤ï¼ˆè™¹ã®è‰²ï¼‰
+        const StageSaveData& data = saveData.GetStageData(stageIndex);
+        const float paintSize = 51.0f;
+        const float paintGap = 12.0f;
+        const float paintTotal = paintSize * 3.0f + paintGap * 2.0f;
+
+        StageDraw::DrawPaintRow(
+            texPaints,
+            6,
+            data.star1_action,
+            data.star2_puzzle,
+            data.star3_time,
+            x + (cardW - paintTotal) * 0.5f,
+            cardY + 170.0f,
+            paintSize,
+            paintGap);
+
+        // æ±ºå®šã®ã‚­ãƒ¼ã®çµµ
+        if (selected && texFKey.Get() != nullptr)
+        {
+            Graphics::DrawImage(
+                x + (cardW - 48.0f) * 0.5f,
+                cardY + cardH - 62.0f,
+                48.0f,
+                48.0f,
+                texFKey,
+                Color::White);
+        }
     }
 }
 
@@ -590,8 +1027,8 @@ void StageSelectScene::DrawDoorStars(
     float doorCenterX,
     float doorY)
 {
-    // stageIndex‚Í0n‚Ü‚è‚Å‚·B
-    // 1”Ô–Ú: star1_actionA2”Ô–Ú: star2_puzzleA3”Ô–Ú: star3_time‚Å‚·B
+    // stageIndexã¯0å§‹ã¾ã‚Šã§ã™ã€‚
+    // 1ç•ªç›®: star1_actionã€2ç•ªç›®: star2_puzzleã€3ç•ªç›®: star3_timeã§ã™ã€‚
 
     if (texWhite.Get() == nullptr)
     {
@@ -606,24 +1043,18 @@ void StageSelectScene::DrawDoorStars(
         stageData.star3_time
     };
 
-    const float starSize = 24.0f;
-    const float starSpacing = 8.0f;
+    // çµµå…·ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã¯17x17ã€‚2å€ã«ã—ã¦34px
+    const float starSize = 34.0f;
+    const float starSpacing = 6.0f;
     const float totalWidth =
         starSize * 3.0f + starSpacing * 2.0f;
     const float startX = doorCenterX - totalWidth * 0.5f;
 
-    for (int i = 0; i < 3; i++)
-    {
-        Graphics::DrawImage(
-            startX + i * (starSize + starSpacing),
-            doorY,
-            starSize,
-            starSize,
-            texWhite,
-            collected[i]
-                ? Color::Yellow
-                : ColorF(0.28f, 0.28f, 0.28f, 1.0f));
-    }
+    StageDraw::DrawPaintRow(
+        texPaints,
+        StageDraw::WorldOfStage(stageIndex),
+        collected[0], collected[1], collected[2],
+        startX, doorY - 10.0f, starSize, starSpacing);
 }
 
 void StageSelectScene::DrawNumberCentered(
@@ -633,16 +1064,16 @@ void StageSelectScene::DrawNumberCentered(
     float size,
     const ColorF& color)
 {
-    // —á: DrawNumberCentered(i + 1, ƒhƒA‚Ì’†SX, y, 20.0f, Color::White);
-    //     ¨ ƒhƒA‚Ì’†S‚ÉƒXƒe[ƒW”Ô†i1`33j‚ª‚»‚ë‚¤B
-    // 1Œ…‚ÌŒ©‚½–Ú‚Ì•‚Í size ~ 1.18iStageDraw::DrawDigit ‚Ìü‚Ì‘¾‚³‚ğŠÜ‚ŞjB
+    // ä¾‹: DrawNumberCentered(i + 1, ãƒ‰ã‚¢ã®ä¸­å¿ƒX, y, 20.0f, Color::White);
+    //     â†’ ãƒ‰ã‚¢ã®ä¸­å¿ƒã«ã‚¹ãƒ†ãƒ¼ã‚¸ç•ªå·ï¼ˆ1ï½33ï¼‰ãŒãã‚ã†ã€‚
+    // 1æ¡ã®è¦‹ãŸç›®ã®å¹…ã¯ size Ã— 1.18ï¼ˆStageDraw::DrawDigit ã®ç·šã®å¤ªã•ã‚’å«ã‚€ï¼‰ã€‚
 
     if (number < 0)
     {
         number = 0;
     }
 
-    // Œ…‚ğ‰º‚ÌˆÊ‚©‚çæ‚èo‚·i0 ‚Í1Œ…‚Ìu0vj
+    // æ¡ã‚’ä¸‹ã®ä½ã‹ã‚‰å–ã‚Šå‡ºã™ï¼ˆ0 ã¯1æ¡ã®ã€Œ0ã€ï¼‰
     int digits[10];
     int digitCount = 0;
     do
@@ -657,7 +1088,7 @@ void StageSelectScene::DrawNumberCentered(
         digitWidth * digitCount + gap * (digitCount - 1);
     float drawX = centerX - totalWidth * 0.5f;
 
-    // ã‚ÌˆÊ‚©‚ç‡‚É•`‚­
+    // ä¸Šã®ä½ã‹ã‚‰é †ã«æã
     for (int i = digitCount - 1; i >= 0; i--)
     {
         StageDraw::DrawDigit(digits[i], drawX, y, size, color);

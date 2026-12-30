@@ -53,6 +53,9 @@ namespace StageDraw
         float scale = 1.0f;
         float cameraX = 0.0f;
         float worldWidth = 0.0f;   // 地面を描く幅。0なら PuzzleConstants::WorldWidth
+
+        int world = 0;                                   // 世界の色（0=赤 1=青 ...）
+        ComPtr<ID3D11ShaderResourceView> texPaints;      // 絵具の画像（空なら従来の黄色の四角）
     };
 
     // 判定中の色。true の色の色付きオブジェクトが光る。
@@ -79,6 +82,66 @@ namespace StageDraw
 
     // 左上の「取得数 / 3」表示
     void DrawStarCount(int collectedCount);
+
+// assets の Paints-Sheet.png : 17x17 が横に9枚
+//   0=灰色(未取得) 1=赤 2=青 3=黄 4=紫 5=オレンジ 6=緑 7=黒 8=虹
+// 世界 world : 0=赤 1=青 2=黄 3=緑 4=紫 5=オレンジ 6=裏ステージ(虹)
+
+// ステージ番号(0始まり)から世界を求める。30以上は裏ステージ(6)。
+    int WorldOfStage(int stageIndex);
+
+    // 絵具を1つ描く。取得済みなら世界の色、未取得なら灰色。
+    void DrawPaint(
+        const ComPtr<ID3D11ShaderResourceView>& texPaints,
+        int world,
+        bool collected,
+        float x,
+        float y,
+        float size);
+
+    // 絵具を3つ横に並べて描く（スター1・2・3の順）
+    void DrawPaintRow(
+        const ComPtr<ID3D11ShaderResourceView>& texPaints,
+        int world,
+        bool star1,
+        bool star2,
+        bool star3,
+        float x,
+        float y,
+        float size,
+        float gap);
+
+//扉と鍵のスプライト
+// Gates-Sheet.png : 17x17 が横に8枚  0=赤 1=青 2=黄 3=紫 4=オレンジ 5=緑 6=黒 7=虹
+// Lock-Sheet.png : 17x17 が横に2枚  0=鎖のかかった鍵 1=鎖がほどけた鍵
+
+// 世界worldの扉を描く。world 6 は裏ステージnizi。darkがtrueなら黒い扉。
+    void DrawGate(
+        const ComPtr<ID3D11ShaderResourceView>& texGates,
+        int world,
+        bool dark,
+        float x,
+        float y,
+        float size);
+
+    // 鍵を描く。frame 0=鎖のかかった鍵、1=鎖がほどけた鍵
+    void DrawLock(
+        const ComPtr<ID3D11ShaderResourceView>& texLock,
+        int frame,
+        float x,
+        float y,
+        float size);
+    
+// 色ごとの世界をクリアすると、その色の部分が虹の扉に入る。全部そろうと虹の扉が完成する。
+// Rainbow-Parts.png : 17x17 が横に6枚。世界の順（赤・青・黄・緑・紫・オレンジ）
+// cleared[w] が true の世界の色を、黒い扉の上に重ねて描く。
+    void DrawRainbowGate(
+        const ComPtr<ID3D11ShaderResourceView>& texGates,
+        const ComPtr<ID3D11ShaderResourceView>& texParts,
+        const bool cleared[6],
+        float x,
+        float y,
+        float size);
 
     // ステージ本体（ゴール・地面・足場・スター・色付きオブジェクト）。
     // プレイヤーは含まない。

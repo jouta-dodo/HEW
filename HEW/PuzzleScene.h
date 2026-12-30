@@ -58,6 +58,8 @@ private:
     ComPtr<ID3D11ShaderResourceView> texAction;
     ComPtr<ID3D11ShaderResourceView> texReset;
 
+    ComPtr<ID3D11ShaderResourceView> texPaints;
+
     // ステージ上に立っているプレイヤーの表示用
     Player player;
 

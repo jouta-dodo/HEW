@@ -34,6 +34,8 @@ void PuzzleScene::Init()
     texAction = Graphics::LoadTexture(L"assets\\siroiro.png");
     texReset = Graphics::LoadTexture(L"assets\\siroiro.png");
 
+    texPaints = Graphics::LoadTexture(L"assets\\Paints-Sheet.png");
+
     player.Init(texPlayer);
 
     const StageGrid::Rect playerCell = m_session->stageGrid.GetPlayer();
@@ -236,6 +238,9 @@ void PuzzleScene::DrawStagePreview(const StageSession& session)
     previewView.scale = previewScale;
     previewView.worldWidth = stageW;
 
+    previewView.texPaints = texPaints;
+    previewView.world = StageDraw::WorldOfStage(session.stageIndex);
+
     const StageDraw::ActiveColors noActiveColors{};
     StageDraw::DrawStage(
         session.stageGrid,
@@ -302,7 +307,14 @@ void PuzzleScene::Draw()
         720.0f,
         ColorF(0.75f, 0.78f, 0.80f, 1.0f));
 
-    StageDraw::DrawStarCount(session.CollectedStarCount());
+    // 左上：絵具3つ（スター1・2・3）。世界の色。17px×3倍=51px
+    StageDraw::DrawPaintRow(
+        texPaints,
+        StageDraw::WorldOfStage(session.stageIndex),
+        session.stageStarCollected,
+        session.clearStarCollected,
+        session.tickStarCollected,
+        56.0f, 32.0f, 51.0f, 10.0f);
 
     // 左上：アクション画面のマッププレビュー
     DrawStagePreview(session);
@@ -456,6 +468,79 @@ void PuzzleScene::Draw()
         }
     }
 
+    // 置いたブロックの外枠（形の境目に白い線を引く）
+    for (size_t i = 0; i < blocks.size(); i++)
+    {
+        const PlacedBlock& placed = blocks[i];
+
+        // 掴んでいるブロックは、下の選択枠で描くので除く
+        if (!placed.isPlaced)
+        {
+            continue;
+        }
+
+        const float halfFrame = frameWidth * 0.5f;
+        const float frameSize = cellSize + frameWidth;
+
+        for (int localY = 0; localY < 3; localY++)
+        {
+            for (int localX = 0; localX < 3; localX++)
+            {
+                const int gridX = placed.x + localX;
+                const int gridY = placed.y + localY;
+
+                if (gridX < 0 || gridX >= GRID_WIDTH ||
+                    gridY < 0 || gridY >= GRID_HEIGHT)
+                {
+                    continue;
+                }
+
+                const float drawX =
+                    puzzleStartX + gridX * (cellSize + cellSpacing);
+                const float drawY =
+                    puzzleStartY + gridY * (cellSize + cellSpacing);
+
+                const float leftX = drawX - halfFrame;
+                const float rightX = drawX + cellSize - halfFrame;
+                const float topY = drawY - halfFrame;
+                const float bottomY = drawY + cellSize - halfFrame;
+
+                const int here = placed.shape[localY][localX];
+
+                // 右との境目
+                if (localX < 2 && here != placed.shape[localY][localX + 1])
+                {
+                    Graphics::DrawRect(rightX, topY, frameWidth, frameSize, Color::White);
+                }
+                // 下との境目
+                if (localY < 2 && here != placed.shape[localY + 1][localX])
+                {
+                    Graphics::DrawRect(leftX, bottomY, frameSize, frameWidth, Color::White);
+                }
+                // 3x3の外側に接する辺
+                if (here == 1)
+                {
+                    if (localX == 0)
+                    {
+                        Graphics::DrawRect(leftX, topY, frameWidth, frameSize, Color::White);
+                    }
+                    if (localX == 2)
+                    {
+                        Graphics::DrawRect(rightX, topY, frameWidth, frameSize, Color::White);
+                    }
+                    if (localY == 0)
+                    {
+                        Graphics::DrawRect(leftX, topY, frameSize, frameWidth, Color::White);
+                    }
+                    if (localY == 2)
+                    {
+                        Graphics::DrawRect(leftX, bottomY, frameSize, frameWidth, Color::White);
+                    }
+                }
+            }
+        }
+    }
+
     // 選択中・移動中のブロックの枠
     if (!isBottomButtonFocused)
     {
@@ -469,50 +554,55 @@ void PuzzleScene::Draw()
         {
             const PlacedBlock& block = blocks[targetIdx];
 
-            for (int localY = 0; localY < 3; localY++)
+            // 1周目：全マスの枠、2周目：全マスの中身（内側に線が出ないようにする）
+            for (int pass = 0; pass < 2; pass++)
             {
-                for (int localX = 0; localX < 3; localX++)
+                for (int localY = 0; localY < 3; localY++)
                 {
-                    if (block.shape[localY][localX] != 1)
+                    for (int localX = 0; localX < 3; localX++)
                     {
-                        continue;
+                        if (block.shape[localY][localX] != 1)
+                        {
+                            continue;
+                        }
+
+                        const int gridX = block.x + localX;
+                        const int gridY = block.y + localY;
+
+                        if (gridX < 0 || gridX >= GRID_WIDTH ||
+                            gridY < 0 || gridY >= GRID_HEIGHT)
+                        {
+                            continue;
+                        }
+
+                        const float drawX =
+                            puzzleStartX + gridX * (cellSize + cellSpacing);
+                        const float drawY =
+                            puzzleStartY + gridY * (cellSize + cellSpacing);
+
+                        if (pass == 0)
+                        {
+                            // 掴み中はオレンジ、選択中は黒（白い外枠と区別するため）
+                            const ColorF frameColor =
+                                (heldIdx != -1) ? Color::Orange : Color::Black;
+
+                            Graphics::DrawImage(
+                                drawX - frameWidth,
+                                drawY - frameWidth,
+                                cellSize + frameWidth * 2.0f,
+                                cellSize + frameWidth * 2.0f,
+                                baseTex,
+                                frameColor);
+                        }
+                        else
+                        {
+                            Graphics::DrawImage(
+                                drawX, drawY, cellSize, cellSize,
+                                baseTex,
+                                GetColorFromFramework(
+                                    currentGrid[gridX][gridY].color));
+                        }
                     }
-
-                    const int gridX = block.x + localX;
-                    const int gridY = block.y + localY;
-
-                    if (gridX < 0 || gridX >= GRID_WIDTH ||
-                        gridY < 0 || gridY >= GRID_HEIGHT)
-                    {
-                        continue;
-                    }
-
-                    const float drawX =
-                        puzzleStartX +
-                        gridX * (cellSize + cellSpacing);
-
-                    const float drawY =
-                        puzzleStartY +
-                        gridY * (cellSize + cellSpacing);
-
-                    const ColorF frameColor =
-                        (heldIdx != -1)
-                        ? Color::Orange
-                        : Color::White;
-
-                    Graphics::DrawImage(
-                        drawX - frameWidth,
-                        drawY - frameWidth,
-                        cellSize + frameWidth * 2.0f,
-                        cellSize + frameWidth * 2.0f,
-                        baseTex,
-                        frameColor);
-
-                    Graphics::DrawImage(
-                        drawX, drawY, cellSize, cellSize,
-                        baseTex,
-                        GetColorFromFramework(
-                            currentGrid[gridX][gridY].color));
                 }
             }
         }
